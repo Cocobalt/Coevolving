@@ -6,7 +6,7 @@ import hashlib
 from pathlib import Path
 import random
 
-from .common import Harness, ROOT, index_history, load, model_arguments, save, write_bytes
+from .common import EVOLUTION_PROTOCOL, Harness, ROOT, index_history, load, model_arguments, save, write_bytes
 from continual_harness import memorybench as mb
 
 PARTITIONS = ("Short-Short", "Short-Long", "Long-Short")
@@ -86,6 +86,8 @@ def run(args):
             if ds.ids[split] != ordered:
                 raise ValueError(f"Unexpected MemoryBench data release for {split}/{name}")
     base = args.work_dir / args.bank_scope / args.group
+    if args.read_policy == "coevolution":
+        base = base / EVOLUTION_PROTOCOL / f"memory-{args.memory_policy}_context-{args.context_policy}"
     out = base / args.read_policy
     for bank_id, train, test in bank_splits(spec, args.bank_scope):
         directory = base / "banks" / bank_id
@@ -113,12 +115,18 @@ def main():
     model_arguments(parser)
     parser.add_argument("--group", choices=PARTITIONS, required=True)
     parser.add_argument("--bank-scope", choices=("single", "mixed"), required=True)
-    parser.add_argument("--read-policy", choices=("open", "feedback"), required=True)
+    parser.add_argument("--read-policy", choices=("open", "feedback", "coevolution"), required=True)
+    parser.add_argument("--memory-policy", choices=("fixed","dynamic"))
+    parser.add_argument("--context-policy", choices=("fixed","dynamic"))
     parser.add_argument("--data-root", type=Path, default=ROOT / "benchmarks/MemoryBench/balanced")
     parser.add_argument("--benchmark-code", type=Path, default=ROOT / "benchmarks/MemoryBench/code")
     parser.add_argument("--manifest", type=Path, default=MANIFEST)
     parser.add_argument("--workers", type=int, default=6)
     args = parser.parse_args()
+    if args.read_policy == "coevolution" and (args.memory_policy is None or args.context_policy is None):
+        parser.error("Choose both management-policy states for the four-arm comparison")
+    if args.read_policy != "coevolution" and (args.memory_policy or args.context_policy):
+        parser.error("Management-policy states apply to --read-policy coevolution")
     if args.workers < 1:
         parser.error("--workers must be positive")
     run(args)

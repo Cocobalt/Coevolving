@@ -23,6 +23,7 @@ from coevolving_memory.model import TokenCounter
 from coevolving_memory.paths import artifact_path
 from continual_harness import ContinualTF, Feedback, Limits, Store
 from continual_harness.clients import Endpoints
+from continual_harness.coevolution import PROTOCOL as EVOLUTION_PROTOCOL
 from continual_harness.policy import CURRENT_POLICY, POLICY_VERSIONS
 from continual_harness import memorybench as mb
 from continual_harness.storage import compact
@@ -31,8 +32,45 @@ ROOT = CODE_DIR.parent
 BENCH = ROOT / "benchmarks" / "MemoryBench"
 
 
+def positive_count(value):
+    try:
+        count = int(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("Expected a positive integer") from exc
+    if count < 1:
+        raise argparse.ArgumentTypeError("Expected a positive integer")
+    return count
+
+
+class ServiceParser(argparse.ArgumentParser):
+    def parse_args(self, args=None, namespace=None):
+        options = super().parse_args(args, namespace)
+        if options.command == "export":
+            return options
+        if options.policy_evolution:
+            if options.policy_version != CURRENT_POLICY:
+                self.error("--policy-evolution requires the current MManager policy")
+            if options.actor_rendering != "evidence":
+                self.error("--policy-evolution requires --actor-rendering evidence")
+            if options.feedback_gate or options.max_answers not in (None, 1) or options.refine_retrieval == "optional":
+                self.error("--policy-evolution uses --no-feedback-gate --max-answers 1 --refine-retrieval memory-first")
+            options.feedback_gate = False
+            options.max_answers = 1
+            options.refine_retrieval = "memory-first"
+            options.memory_policy = options.memory_policy or "dynamic"
+            options.context_policy = options.context_policy or "dynamic"
+        else:
+            if options.memory_policy or options.context_policy:
+                self.error("--memory-policy and --context-policy require --policy-evolution")
+            if options.feedback_gate is None:
+                options.feedback_gate = True
+            options.max_answers = options.max_answers or Limits().answers
+            options.refine_retrieval = options.refine_retrieval or "optional"
+        return options
+
+
 def parser(default_policy="legacy-v1"):
-    p = argparse.ArgumentParser(description="MManager continual service and public-history ingestion")
+    p = ServiceParser(description="MManager continual service and public-history ingestion")
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--work-dir", required=True, type=artifact_path, help="Persistent state and model usage directory")
     common.add_argument("--policy-version", choices=POLICY_VERSIONS, default=default_policy,
@@ -42,9 +80,19 @@ def parser(default_policy="legacy-v1"):
     common.add_argument("--embedding-url", required=True)
     common.add_argument("--prepare-retrieval", choices=("dual", "single"), default="dual",
                         help="Initial candidate coverage for the current MManager policy")
+    common.add_argument("--refine-retrieval", choices=("optional", "memory-first"),
+                        help="Optionally search existing memory before a Refine with no visible active version")
+    common.add_argument("--max-answers", type=positive_count,
+                        help="Maximum answers per live request; 1 still receives feedback and runs terminal Refine")
     common.add_argument("--actor-rendering", choices=("evidence", "legacy"), default="evidence",
                         help="Current MManager actor message layout, including replay of frozen material")
-    common.add_argument("--feedback-gate", action=argparse.BooleanOptionalAction, default=True,
+    common.add_argument("--policy-evolution", action="store_true",
+                        help="Use one formal answer, memory-first Update and feedback-driven management policies")
+    common.add_argument("--memory-policy", choices=("fixed", "dynamic"),
+                        help="Fix or update the write strategy during policy evolution (default: dynamic)")
+    common.add_argument("--context-policy", choices=("fixed", "dynamic"),
+                        help="Fix or update the context strategy during policy evolution (default: dynamic)")
+    common.add_argument("--feedback-gate", action=argparse.BooleanOptionalAction,
                         help="Verify proposed memory against user feedback before current MManager delivers it")
     common.add_argument("--manager-model", default="Qwen3.5-4B")
     common.add_argument("--actor-model", default="Qwen3.5-9B" if default_policy == CURRENT_POLICY else "Qwen3.5-27B")
@@ -106,11 +154,16 @@ def manifest_ids(split_ids, supplied, split):
 def run_benchmark(args, dataset, train, test, open_harness, simulator):
     import math
     run_dir = args.work_dir
+    readout_dir = run_dir
     read_protocol = None
     if args.policy_version == CURRENT_POLICY:
         read_protocol = {"revision": "20261211-feedback" if args.feedback_gate else "20261210",
                          "retrieval": args.prepare_retrieval,
                          "rendering": args.actor_rendering}
+        if args.policy_evolution:
+            read_protocol.update(revision=EVOLUTION_PROTOCOL, memory_policy=args.memory_policy,
+                                 context_policy=args.context_policy)
+            readout_dir = run_dir / "readout" / f"memory-{args.memory_policy}_context-{args.context_policy}"
     identity = {"dataset": args.dataset, "mode": args.mode, "data": str(args.data_root.resolve()),
                 "seed": args.seed, "train": train, "test": test,
                 "feedback_model": args.feedback_model if args.mode == "online" else None}
@@ -169,14 +222,15 @@ def run_benchmark(args, dataset, train, test, open_harness, simulator):
                     by_id = {idx: value for shard in pool.map(independent_reads, chunks) for idx, value in shard.items()}
                 for idx in test:
                     output.write(by_id[idx] + "\n")
-        output = run_dir / f"predictions-after-{position}.jsonl"
+        readout_dir.mkdir(parents=True, exist_ok=True)
+        output = readout_dir / f"predictions-after-{position}.jsonl"
         if read_protocol is not None and output.exists():
             # Preserve historical predictions and keep paired reads of the same bank distinct.
             with output.open(encoding="utf-8") as existing:
                 first = next(existing, "")
             if not first or json.loads(first).get("read_protocol") != read_protocol:
                 suffix = "-".join(read_protocol.values())
-                output = run_dir / f"predictions-after-{position}-{suffix}.jsonl"
+                output = readout_dir / f"predictions-after-{position}-{suffix}.jsonl"
         if not output.exists():
             atomic_file(output, predict)
 
@@ -221,6 +275,9 @@ def run_stream(args, harness, src):
                                 event.get("can_continue", False))
             result = harness.serve(str(row["id"]), row["messages"], receive if row.get("interactive") else None,
                                    max_tokens=args.actor_max_tokens)
+        elif op == "delayed_feedback":
+            result = harness.receive_delayed_feedback(str(row["id"]), row["answer_ref"], Feedback(
+                row.get("text", ""), tuple(row.get("actions", [])), row.get("can_continue", False)))
         elif op == "history":
             result = harness.ingest_history(str(row["id"]), row["messages"])
         elif op == "dialog":
@@ -245,7 +302,10 @@ def export_decisions(state, output):
                     FROM decision_samples s
                     LEFT JOIN events c ON c.reply_to = 'e' || s.event_id AND c.kind='delivered_context'
                     LEFT JOIN events a ON a.reply_to = 'e' || c.id AND a.kind='answer'
-                    LEFT JOIN events f ON f.reply_to = 'e' || a.id AND f.kind IN ('feedback','closed_without_feedback')
+                    LEFT JOIN events f ON f.id = (
+                        SELECT outcome.id FROM events outcome WHERE outcome.reply_to = 'e' || a.id
+                          AND outcome.kind IN ('feedback','closed_without_feedback')
+                        ORDER BY (outcome.kind='feedback') DESC, outcome.id LIMIT 1)
                     ORDER BY s.event_id
                 """)
                 for sample, context, answer, event_kind, body in rows:
@@ -259,22 +319,33 @@ def export_decisions(state, output):
 
 def main(default_policy="legacy-v1"):
     from contextlib import contextmanager
-    args = parser(default_policy).parse_args()
+    argument_parser = parser(default_policy)
+    args = argument_parser.parse_args()
     if args.command == "export":
         export_decisions(args.state, args.output)
         return
+    if args.refine_retrieval != "optional" and args.policy_version != CURRENT_POLICY:
+        argument_parser.error("--refine-retrieval memory-first requires the current MManager policy")
     args.work_dir.mkdir(parents=True, exist_ok=True)
     manager_path = (args.manager_tokenizer or ROOT.parent / "models" / args.manager_model).resolve()
     actor_path = (args.actor_tokenizer or ROOT.parent / "models" / args.actor_model).resolve()
     manager_counter = TokenCounter(manager_path)
     actor_counter = TokenCounter(actor_path)
-    limits = Limits()
+    limits = Limits(answers=args.max_answers)
     clients = Endpoints(args.work_dir / "calls.jsonl")
     harness_tag = {"legacy-v1": "continual-tf-20261207", "grounded-v2": "continual-tf-grounded-v2",
                    CURRENT_POLICY: "continual-1208"}[args.policy_version]
     config = {"harness": harness_tag, "manager": args.manager_model, "actor": args.actor_model,
               "embedding": args.embedding_model, "revision": args.model_revision, "limits": asdict(limits),
               "manager_tokenizer": str(manager_path), "actor_tokenizer": str(actor_path)}
+    # The historical default keeps its original identity. An opt-in writer must
+    # not resume a bank created by a different Refine protocol.
+    if args.refine_retrieval != "optional":
+        config["refine_retrieval"] = args.refine_retrieval
+    strategy = {}
+    if args.policy_evolution:
+        strategy = dict(policy_evolution=True, memory_policy=args.memory_policy, context_policy=args.context_policy)
+        config.update(strategy, evolution_protocol=EVOLUTION_PROTOCOL)
 
     @contextmanager
     def open_harness(path, stream):
@@ -284,9 +355,11 @@ def main(default_policy="legacy-v1"):
             harness = ContinualTF(store, clients.chat(args.manager_url, args.manager_model, manager=True),
                                   clients.chat(args.actor_url, args.actor_model), actor_counter,
                                   limits=limits, policy_version=args.policy_version,
-                                  collect_decisions=args.collect_decisions, actor_rendering=args.actor_rendering)
+                                  collect_decisions=args.collect_decisions, actor_rendering=args.actor_rendering,
+                                  **strategy)
             if args.policy_version == CURRENT_POLICY:
                 harness.manager.prepare_retrieval = args.prepare_retrieval
+                harness.manager.refine_retrieval = args.refine_retrieval
                 harness.manager.feedback_gate = args.feedback_gate
             yield harness
 

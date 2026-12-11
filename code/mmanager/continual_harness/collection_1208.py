@@ -14,6 +14,9 @@ from tempfile import NamedTemporaryFile
 
 from .runtime import Reply
 
+SHORT_CREDIT_VERSION = "mmanager-feedback-coevolution-v2"
+SHORT_ROOT_SAMPLING = "observed-linked-user-feedback-v1"
+
 
 @dataclass(frozen=True)
 class TrainingRoot:
@@ -123,8 +126,27 @@ def store_root(root, directory):
 
 def root_action_key(sample):
     """Canonical identity of a branch's root commit (None when the root was rejected)."""
-    commit = ((sample.get("trajectory") or {}).get("root") or {}).get("trace", {}).get("commit")
+    root = (sample.get("trajectory") or {}).get("root") or {}
+    if "effect_id" in root:
+        return root["effect_id"]
+    commit = root.get("trace", {}).get("commit")
     return json.dumps(commit, sort_keys=True, ensure_ascii=False) if commit is not None else None
+
+
+def short_advantages(group):
+    """Identical outcomes share a scored continuation. Only a contrast of legal outcomes gives credit."""
+    branches = group["branches"]
+    valid_rewards = [s["scores"]["return"] for s in branches if s["valid"]]
+    signal = group["distinct_root_actions"] >= 2 and len(set(valid_rewards)) >= 2
+    group["has_training_signal"] = signal
+    for s in branches:
+        s["root_advantage"] = 0.
+    if signal:
+        mean = math.fsum(valid_rewards) / len(valid_rewards)
+        std = math.sqrt(math.fsum((r - mean) ** 2 for r in valid_rewards) / len(valid_rewards))
+        for s in branches:
+            if s["valid"]:
+                s["root_advantage"] = (s["scores"]["return"] - mean) / (std + 1e-8)
 
 
 def collect_batch(environment, draw, mode, directory, *, batch_id, roots_per_phase, horizon,
@@ -143,6 +165,7 @@ def collect_batch(environment, draw, mode, directory, *, batch_id, roots_per_pha
     def sampled(seed, temperature, **options):
         return draw(seed, temperature=temperature, **options)
 
+    short = getattr(environment, "short_feedback_rollout", False)
     prefix_policy = sampled(new_seed(), continuation_temperature)
     env_seed = new_seed()
     roots = list(environment.collect_roots(prefix_policy, roots_per_phase=roots_per_phase,
@@ -154,14 +177,21 @@ def collect_batch(environment, draw, mode, directory, *, batch_id, roots_per_pha
         record = {"format": "mmanager-1208-v1", "mode": mode, "root_id": group_id,
                   "phase": root.phase, "can_continue": root.can_continue,
                   "branches": []}
+        if short:
+            record["format"] = SHORT_CREDIT_VERSION
+            record["root_sampling"] = SHORT_ROOT_SAMPLING
+            shared_continuation_seed = new_seed()
+        rollout_options = {"outcome_cache": {}} if short else {}
         for k in range(1 if mode == "demonstrations" else branch_count):
             root_seed, continuation_seed = new_seed(), new_seed()
+            if short:
+                continuation_seed = shared_continuation_seed
             root_chat = sampled(root_seed, root_temperature, record=True)
             if mode == "demonstrations":
                 outcome = environment.demonstrate(root, root_chat, environment_seed=env_seed)
             else:
                 outcome = environment.rollout(root, root_chat, sampled(continuation_seed, continuation_temperature),
-                                              horizon=horizon, environment_seed=env_seed)
+                                              horizon=horizon, environment_seed=env_seed, **rollout_options)
             if mode == "demonstrations" and (not outcome.valid or not root_chat.calls):
                 continue
             sample = {"branch": k, "valid": outcome.valid, "environment_seed": env_seed,
@@ -169,14 +199,21 @@ def collect_batch(environment, draw, mode, directory, *, batch_id, roots_per_pha
                       "root_manager_calls": root_chat.calls, "trajectory": outcome.evidence}
             if mode == "branches":
                 schedule = outcome.evidence["schedule_ids"]
-                if len(schedule) != horizon or record.setdefault("schedule_ids", list(schedule)) != list(schedule):
+                expected = 0 if short and root.phase == "prepare" else horizon
+                if len(schedule) != expected or record.setdefault("schedule_ids", list(schedule)) != list(schedule):
                     raise ValueError("Matched branches must receive the same H future requests in order")
-                sample["scores"] = return_components(root, outcome, horizon)
+                if short:
+                    result = outcome.current if root.phase == "prepare" else outcome.future[0]
+                    sample["scores"] = {"return": result.first, "evaluated_request": outcome.evidence["evaluated_request"]}
+                else:
+                    sample["scores"] = return_components(root, outcome, horizon)
             record["branches"].append(sample)
         if record["branches"]:
             keys = [root_action_key(sample) for sample in record["branches"]]
             record["distinct_root_actions"] = len({key for key in keys if key is not None})
             record["rejected_roots"] = sum(1 for key in keys if key is None)
+            if short and mode == "branches":
+                short_advantages(record)
             record["root_temperature"] = root_temperature
             record["continuation_temperature"] = continuation_temperature
             record["database_snapshot"] = store_root(root, directory)

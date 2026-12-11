@@ -32,6 +32,14 @@ class RecoverableAction(InvalidAction):
 
 EVENT = re.compile(r"e([1-9]\d*)(?::(\d+)-(\d+))?")
 MEMORY = re.compile(r"m([1-9]\d*)@([1-9]\d*)")
+MEMORY_TARGETS = ("task", "memory_policy", "context_policy")
+PUBLIC_ROLES = ("system", "user", "assistant", "tool", "source")
+# Legacy task records can cite the manager's own archived decision. Keep their original
+# versions for audit and historical baselines, but omit them from the isolated task view.
+PUBLIC_TASK_SOURCES = """NOT EXISTS (
+    SELECT 1 FROM json_each(m.sources) s LEFT JOIN events e ON e.id=CAST(substr(s.value,2) AS INTEGER)
+    WHERE s.value NOT LIKE 'e%' OR e.id IS NULL OR e.role NOT IN ('system','user','assistant','tool','source')
+)"""
 WORDS = re.compile(r"[\u3400-\u9fff]|[^\W_\u3400-\u9fff]+")
 SENTENCE_END = re.compile(r'[。！？；\n]+|[.!?;](?=\s|$)')
 
@@ -113,6 +121,26 @@ class Store:
         if self.db.execute("SELECT value FROM meta WHERE key='identity'").fetchone()[0] != signature:
             self.db.close()
             raise ValueError("This database belongs to a different stream or model configuration")
+        self._upgrade_policy_storage()
+
+    def _upgrade_policy_storage(self):
+        # Old snapshots and live files have the same archived evidence and version IDs.
+        # Serialize the schema change with other writers, including after deserialize().
+        with self.transaction():
+            if "target" not in {row["name"] for row in self.db.execute("PRAGMA table_info(memories)")}:
+                self.db.execute("ALTER TABLE memories ADD COLUMN target TEXT NOT NULL DEFAULT 'task' "
+                                "CHECK(target IN ('task','memory_policy','context_policy'))")
+            self.db.execute("CREATE INDEX IF NOT EXISTS active_target ON memories(target,id,version) WHERE active=1")
+            self.db.execute("CREATE INDEX IF NOT EXISTS events_by_reply ON events(reply_to,kind)")
+            self.db.execute("CREATE TABLE IF NOT EXISTS policy_uses "
+                            "(ref TEXT, decision INTEGER, adopted INTEGER, PRIMARY KEY(ref,decision))")
+            if self.db.execute("SELECT 1 FROM sqlite_master WHERE name='delivery_inputs'").fetchone() is None:
+                self.db.execute("CREATE TABLE delivery_inputs (ref TEXT, decision INTEGER, PRIMARY KEY(ref,decision))")
+                for row in self.db.execute("""
+                    SELECT d.id,d.body FROM events d WHERE d.role='manager' AND d.kind IN ('prepare','refine')
+                      AND EXISTS (SELECT 1 FROM events c WHERE c.reply_to='e'||d.id AND c.kind='delivered_context')
+                """):
+                    self._index_decision(row["id"], row["body"])
 
     def snapshot(self):
         """Freeze this connection's entire state, including its current transaction and indexes."""
@@ -134,6 +162,7 @@ class Store:
         store = cls(":memory:", counter, embed)
         try:
             store.db.deserialize(snapshot)
+            store._upgrade_policy_storage()
         except BaseException:
             store.db.close()
             raise
@@ -169,6 +198,8 @@ class Store:
                                   (request, role, kind, body, reply_to, origin, origin_start))
             number = row.lastrowid
             self.db.execute("INSERT INTO event_times VALUES (?,?,?)", (number, time.time(), occurred_at))
+            if role == "manager" and kind in ("prepare", "refine"):
+                self._index_decision(number, body)
             for lo, hi in spans(body, self.counter):
                 self._index(f"e{number}:{lo}-{hi}", "source", body[lo:hi], number, lo, hi)
         except BaseException:
@@ -206,55 +237,143 @@ class Store:
                     times = self.db.execute("SELECT modified_at FROM memory_times WHERE id=? AND version=?",
                                             match.groups()).fetchone()
                 return {"ref": ref, "condition": row["condition"], "content": row["content"],
+                        **({"target": row["target"]} if row["target"] != "task" else {}),
                         **(dict(times) if times else {}),
                         "sources": json.loads(row["sources"]), "active": bool(row["active"])}
         raise InvalidAction(f"Unknown reference {ref}")
 
+    def visible_ref(self, ref, *, memory_target=None, public_only=False):
+        """Check an archive/read capability without revealing the text of a rejected record."""
+        if not isinstance(ref, str):
+            return False
+        memory = MEMORY.fullmatch(ref)
+        if memory:
+            if public_only and memory_target is None:
+                memory_target = "task"
+            guard = " AND " + PUBLIC_TASK_SOURCES if public_only and memory_target == "task" else ""
+            row = self.db.execute("SELECT target,active FROM memories m WHERE id=? AND version=?" + guard,
+                                  memory.groups()).fetchone()
+            return bool(row and (memory_target is None or row["target"] == memory_target)
+                        and (not (public_only or memory_target) or row["active"]))
+        event = EVENT.fullmatch(ref)
+        if not event:
+            return False
+        row = self.db.execute("SELECT role FROM events WHERE id=?", (event[1],)).fetchone()
+        return bool(row and (not public_only or row["role"] in PUBLIC_ROLES))
+
+    def _index_decision(self, number, body):
+        try:
+            trace = json.loads(body)
+        except ValueError:
+            return
+        if not isinstance(trace, dict):
+            return
+        adopted = set(trace.get("policy_adopted", [])) if trace.get("status") == "accepted" else set()
+        self.db.executemany("INSERT OR IGNORE INTO policy_uses VALUES (?,?,?)",
+                            [(r, number, r in adopted) for r in trace.get("policy_loaded", [])
+                             if isinstance(r, str) and MEMORY.fullmatch(r)])
+        refs = set()
+        for item in trace.get("selected", []):
+            if isinstance(item, dict):
+                refs.update(r for r in [item.get("ref"), *item.get("sources", [])]
+                            if isinstance(r, str) and MEMORY.fullmatch(r))
+        for item in trace.get("delivery_lineage", []):
+            refs.update(r for r in item.get("memory_refs", []) if isinstance(r, str) and MEMORY.fullmatch(r))
+        self.db.executemany("INSERT OR IGNORE INTO delivery_inputs VALUES (?,?)", [(r, number) for r in refs])
+
+    def _delivery_feedback(self, decisions, *, limit=None):
+        """Actual feedback to the actual answer produced from this decision's delivered context."""
+        if not decisions:
+            return []
+        # All three links are immutable event references, including which turn of a multi-turn case.
+        sql = """
+            SELECT f.id AS fid, f.body, a.id AS aid, a.body AS answer, f.request,
+                   c.id AS cid, c.reply_to AS decision
+            FROM events c JOIN events a ON a.reply_to='e'||c.id AND a.request=c.request
+            JOIN events f ON f.reply_to='e'||a.id AND f.request=a.request
+            WHERE c.kind='delivered_context' AND c.reply_to IN (SELECT value FROM json_each(?))
+              AND a.role='assistant' AND a.kind='answer' AND f.role='user' AND f.kind='feedback'
+              AND (json_extract(f.body,'$.text')!='' OR json_array_length(f.body,'$.actions')>0)
+            ORDER BY f.id DESC
+        """
+        params = [compact([f"e{d}" for d in decisions])]
+        if limit is not None:
+            sql += " LIMIT ?"
+            params.append(limit)
+        return [dict(row) for row in self.db.execute(sql, params)]
+
     def feedback_for_memory(self, memory):
-        """Return observed answer/feedback pairs for cited feedback and later uses of this version."""
-        cases = set()
-        cited = set()
+        """Cited-case context plus feedback on actual direct and summarized uses of this version."""
+        cited_cases, cited = set(), set()
         for source in memory["sources"]:
             match = EVENT.fullmatch(source)
             if match:
                 event = self.resolve(f"e{match[1]}")
                 if event["role"] == "user" and event["kind"] == "feedback":
-                    cases.add(event["request"])
+                    cited_cases.add(event["request"])
                     cited.add(event["ref"])
-        if not cases:
+        decisions = [r[0] for r in self.db.execute("SELECT decision FROM delivery_inputs WHERE ref=?", (memory["ref"],))]
+        used = {r["fid"] for r in self._delivery_feedback(decisions)}
+        if not used and not cited_cases:
             return []
-        # Live deliveries link context -> management decision and answer -> context.
-        # Read later feedback on actual uses too, even if the writer left this version active.
-        for row in self.db.execute("""
-            SELECT DISTINCT c.request FROM events c
-            JOIN events d ON d.id=CAST(substr(c.reply_to,2) AS INTEGER)
-            WHERE c.kind='delivered_context' AND c.reply_to='e'||d.id AND d.kind IN ('prepare','refine')
-              AND EXISTS (SELECT 1 FROM json_each(d.body,'$.selected') AS s
-                          WHERE CASE WHEN s.type='object' THEN json_extract(s.value,'$.ref') END=?)
-        """, (memory["ref"],)):
-            cases.add(row[0])
-
-        rows = []
-        for case in sorted(cases):
-            for row in self.db.execute("""
-                SELECT f.id AS fid, f.body, a.id AS aid, a.body AS answer,
-                       (SELECT body FROM events q WHERE q.request=f.request AND q.role='user'
-                        AND q.kind IN ('request','recorded_message') ORDER BY id LIMIT 1) AS task
-                FROM events f JOIN events a ON a.id=CAST(substr(f.reply_to,2) AS INTEGER)
-                WHERE f.request=? AND f.role='user' AND f.kind='feedback' AND f.reply_to='e'||a.id
-                  AND a.request=f.request AND a.role='assistant' AND a.kind IN ('answer','recorded_message')
-                ORDER BY f.id
-            """, (case,)):
-                feedback = json.loads(row["body"])
-                if not (feedback.get("text") or feedback.get("actions")):
-                    continue
+        rows = self.db.execute("""
+            SELECT f.id AS fid, f.body, a.id AS aid, a.body AS answer,
+                   (SELECT body FROM events q WHERE q.request=f.request AND q.role='user'
+                    AND q.kind IN ('request','recorded_message') ORDER BY id LIMIT 1) AS task
+            FROM events f JOIN events a ON a.id=CAST(substr(f.reply_to,2) AS INTEGER)
+            WHERE (f.request IN (SELECT value FROM json_each(?)) OR f.id IN (SELECT value FROM json_each(?)))
+              AND f.role='user' AND f.kind='feedback' AND f.reply_to='e'||a.id AND a.request=f.request
+              AND a.role='assistant' AND a.kind IN ('answer','recorded_message') ORDER BY f.id
+        """, (compact(sorted(cited_cases)), compact(sorted(used))))
+        pairs = []
+        for row in rows:
+            feedback = json.loads(row["body"])
+            if feedback.get("text") or feedback.get("actions"):
                 ref = f"e{row['fid']}"
-                rows.append((row["fid"], dict(feedback_ref=ref, cited=ref in cited,
-                            answer_ref=f"e{row['aid']}", task=row["task"] or "", answer=row["answer"],
-                            text=feedback.get("text") or "", actions=feedback.get("actions") or [])))
-        return [pair for _, pair in sorted(rows)]
+                pairs.append(dict(feedback_ref=ref, cited=ref in cited, answer_ref=f"e{row['aid']}",
+                                  task=row["task"] or "", answer=row["answer"], text=feedback.get("text") or "",
+                                  actions=feedback.get("actions") or []))
+        return pairs
 
-    def open(self, ref, neighbors=False, *, with_times=False):
+    def policy_history(self, ref, limit=4):
+        """Recent observed action/outcome links for one policy version; linkage does not assign causal credit."""
+        if not self.visible_ref(ref) or self.resolve(ref).get("target", "task") == "task":
+            return []
+        rows = self.db.execute("""
+            SELECT d.id,d.body,d.kind,u.adopted FROM policy_uses u JOIN events d ON d.id=u.decision
+            WHERE u.ref=? ORDER BY u.decision DESC LIMIT ?
+        """, (ref, limit))
+        result = []
+        for row in rows:
+            trace = json.loads(row["body"])
+            alignment = next((a for a in trace.get("policy_alignment", []) if a.get("ref") == ref), {})
+            changes = trace.get("changed", [])
+            # An updated task version can affect a later answer through a direct quote or a summary.
+            # For a changed policy version, only a later declared adoption establishes a use link.
+            later = self.db.execute("""
+                SELECT decision,ref FROM delivery_inputs WHERE decision>? AND ref IN (SELECT value FROM json_each(?))
+                UNION SELECT decision,ref FROM policy_uses WHERE decision>? AND adopted=1
+                    AND ref IN (SELECT value FROM json_each(?))
+            """, (row["id"], compact(changes), row["id"], compact(changes)))
+            via = defaultdict(list)
+            for use in later:
+                via[use["decision"]].append(use["ref"])
+            outcomes = []
+            for f in self._delivery_feedback([row["id"], *via], limit=limit) if row["adopted"] else ():
+                decision = int(f["decision"][1:])
+                public = json.loads(f["body"])
+                outcomes.append(dict(decision=f["decision"], via=via.get(decision, []),
+                                     answer_ref=f"e{f['aid']}", feedback_ref=f"e{f['fid']}",
+                                     text=public.get("text", ""), actions=public.get("actions", [])))
+            result.append(dict(decision=f"e{row['id']}", phase=row["kind"], adopted=bool(row["adopted"]),
+                               status=trace.get("status"), trigger_feedback=trace.get("feedback_ref"),
+                               alignment=alignment, outcomes=outcomes))
+        return result
+
+    def open(self, ref, neighbors=False, *, with_times=False, memory_target=None, public_only=False):
+        if (memory_target or public_only) and not self.visible_ref(ref, memory_target=memory_target,
+                                                                  public_only=public_only):
+            return
         record = self.resolve(ref, with_times=with_times)
         match = EVENT.fullmatch(ref)
         if not match:
@@ -274,17 +393,20 @@ class Store:
                                           f"ORDER BY lo {order} LIMIT 1", (event, int(offset))).fetchone()
                     if row:
                         yield self.resolve(row[0], with_times=with_times)
+                allowed = " AND e.role IN ('system','user','assistant','tool','source')" if public_only else ""
                 row = self.db.execute(f"SELECT d.ref FROM events e JOIN docs d ON d.event=e.id "
-                                      f"WHERE e.request=? AND e.id {op} ? ORDER BY e.id {order},d.lo {order} LIMIT 1",
-                                      (record["request"], event)).fetchone()
+                                      f"WHERE e.request=? AND e.id {op} ?{allowed} "
+                                      f"ORDER BY e.id {order},d.lo {order} LIMIT 1", (record["request"], event)).fetchone()
                 if row:
                     yield self.resolve(row[0], with_times=with_times)
 
-    def open_case(self, ref, *, before_event=None, with_times=False):
+    def open_case(self, ref, *, before_event=None, with_times=False, public_only=False):
         """Open recorded answer endings and their observed feedback in the anchor's case."""
         event = EVENT.fullmatch(ref)
         if event is None:
             raise InvalidAction("open_case requires an archived event")
+        if public_only and not self.visible_ref(ref, public_only=True):
+            return
         anchor = self.resolve(ref)
         if before_event is not None:
             current = self.db.execute("SELECT request FROM events WHERE id=?", (before_event,)).fetchone()
@@ -332,7 +454,7 @@ class Store:
         return vectors / norms
 
     @staticmethod
-    def _search_scope(target, exclude_events, primary_evidence):
+    def _search_scope(target, exclude_events, primary_evidence, memory_target, public_only):
         excluded = set()
         if target == "source":
             for ref in exclude_events:
@@ -347,7 +469,17 @@ class Store:
         # displace older candidates. event is stored on the docs index.
         excluded = tuple(sorted(excluded))
         omit = f" AND d.event NOT IN ({','.join('?' for _ in excluded)})" if excluded else ""
-        if target == "source" and primary_evidence:
+        if target == "memory" and (memory_target is not None or public_only):
+            memory_target = memory_target or "task"
+            if memory_target not in MEMORY_TARGETS:
+                raise InvalidAction("Unknown memory view")
+            guard = " AND " + PUBLIC_TASK_SOURCES if public_only and memory_target == "task" else ""
+            omit += (" AND d.ref IN (SELECT 'm'||m.id||'@'||m.version FROM memories m "
+                     "WHERE m.active=1 AND m.target=?" + guard + ")")
+            excluded += (memory_target,)
+        if target == "source" and public_only:
+            omit += " AND d.event IN (SELECT id FROM events WHERE role IN ('system','user','assistant','tool','source'))"
+        elif target == "source" and primary_evidence:
             # The serialized delivery envelope repeats already indexed inputs. An aborted
             # manager generation is only an audit record. Both remain accessible via open.
             omit += (" AND d.event NOT IN (SELECT id FROM events WHERE "
@@ -356,13 +488,13 @@ class Store:
                      "THEN json_extract(body,'$.status')='noop' ELSE 1 END))")
         return omit, excluded
 
-    def has_candidates(self, target, *, exclude_events=(), primary_evidence=False):
-        omit, excluded = self._search_scope(target, exclude_events, primary_evidence)
+    def has_candidates(self, target, *, exclude_events=(), primary_evidence=False, memory_target=None, public_only=False):
+        omit, excluded = self._search_scope(target, exclude_events, primary_evidence, memory_target, public_only)
         return self.db.execute("SELECT 1 FROM docs d WHERE target=?" + omit + " LIMIT 1",
                                (target, *excluded)).fetchone() is not None
 
-    def index_vectors(self, target, *, exclude_events=(), primary_evidence=False):
-        omit, excluded = self._search_scope(target, exclude_events, primary_evidence)
+    def index_vectors(self, target, *, exclude_events=(), primary_evidence=False, memory_target=None, public_only=False):
+        omit, excluded = self._search_scope(target, exclude_events, primary_evidence, memory_target, public_only)
         while True:
             rows = self.db.execute("SELECT ref,text FROM docs d WHERE target=? AND vector IS NULL"
                                    + omit + " ORDER BY ref LIMIT 32", (target, *excluded)).fetchall()
@@ -372,10 +504,11 @@ class Store:
             self.db.executemany("UPDATE docs SET vector=? WHERE ref=?",
                                 [(vec.tobytes(), row["ref"]) for vec, row in zip(vectors, rows)])
 
-    def search(self, query, target, *, exclude_events=(), primary_evidence=False):
+    def search(self, query, target, *, exclude_events=(), primary_evidence=False, memory_target=None, public_only=False):
         if target not in ("source", "memory") or not isinstance(query, str) or not query.strip():
             raise InvalidAction("search requires a query and a source or memory target")
-        omit, excluded = self._search_scope(target, exclude_events, primary_evidence)
+        exclude_events = tuple(exclude_events)
+        omit, excluded = self._search_scope(target, exclude_events, primary_evidence, memory_target, public_only)
         args = (target, *excluded)
         if not self.db.execute("SELECT 1 FROM docs d WHERE target=?" + omit + " LIMIT 1", args).fetchone():
             return []
@@ -388,7 +521,8 @@ class Store:
             sparse = [row[0] for row in self.db.execute(
                 f"SELECT f.ref FROM {table} f{join} WHERE {table} MATCH ?{omit} ORDER BY f.rank,f.ref LIMIT 20",
                 (expr, *excluded))]
-        self.index_vectors(target, exclude_events=excluded, primary_evidence=primary_evidence)
+        self.index_vectors(target, exclude_events=exclude_events, primary_evidence=primary_evidence,
+                           memory_target=memory_target, public_only=public_only)
         query_vector = self._vectors([query])[0]
         dense = []
         cursor = self.db.execute("SELECT ref,vector FROM docs d WHERE target=?" + omit, args)
@@ -415,6 +549,7 @@ class Store:
     def _measure(self):
         """Token cost of the active bank under the same serialization used for capacity."""
         records = [{"ref": f"m{row['id']}@{row['version']}", "condition": row["condition"],
+                    **({"target": row["target"]} if row["target"] != "task" else {}),
                     "content": row["content"], "sources": json.loads(row["sources"])}
                    for row in self.db.execute("SELECT * FROM memories WHERE active=1 ORDER BY id")]
         return self.counter.count(compact(records)) if records else 0
@@ -447,7 +582,8 @@ class Store:
                 expanded[source] = None
         return list(expanded)
 
-    def patch(self, upserts, retire_ids, known, capacity, *, expand_sources=False, preserve_unchanged_sources=False):
+    def patch(self, upserts, retire_ids, known, capacity, *, expand_sources=False, preserve_unchanged_sources=False,
+              writable_targets=None):
         """Apply a validated final action as a unit, including versions, FTS and dense-index changes."""
         if not isinstance(upserts, list) or not isinstance(retire_ids, list):
             raise InvalidAction("upserts and retire_ids must be lists")
@@ -459,20 +595,36 @@ class Store:
         try:
             # Resolve against the pre-commit state; a new version in this patch cannot
             # become another proposal's evidence.
-            if expand_sources:
-                prepared = []
-                for item in upserts:
-                    if not isinstance(item, dict):
-                        raise InvalidAction("A memory upsert must be an object")
-                    prepared.append(dict(item, sources=self.source_refs(item.get("sources"), known)))
-                upserts = prepared
             fields = {"condition", "content", "sources"}
             allowed = [fields, fields | {"ref"}]
             if preserve_unchanged_sources:
                 allowed.append({"ref", "withdraw", "sources"})
-            for item in upserts:
-                if not isinstance(item, dict) or set(item) not in allowed:
+            prepared = []
+            for proposed in upserts:
+                if not isinstance(proposed, dict) or set(proposed) - {"target"} not in allowed:
                     raise InvalidAction("Invalid upsert fields")
+                item = dict(proposed)
+                old_target = None
+                if "ref" in item:
+                    known(item["ref"])
+                    if not isinstance(item["ref"], str) or not MEMORY.fullmatch(item["ref"]):
+                        raise InvalidAction("Revision requires a versioned memory")
+                    old_target = self.resolve(item["ref"]).get("target", "task")
+                target = item.get("target", old_target or "task")
+                if target not in MEMORY_TARGETS or (old_target is not None and old_target != target):
+                    raise InvalidAction("Memory target is unknown or differs from the previous version")
+                if writable_targets is not None and target not in writable_targets:
+                    raise InvalidAction("This memory target is frozen in the current arm")
+                if expand_sources:
+                    sources = self.source_refs(item["sources"], known)
+                    if writable_targets is not None and target == "task":
+                        # An isolated policy can never re-enter a task record via a cited archive or summary.
+                        if not all(self.visible_ref(r, memory_target="task", public_only=True)
+                                   for r in [*item["sources"], *sources]):
+                            raise InvalidAction("Task memory requires public task evidence")
+                    item["sources"] = sources
+                prepared.append((target, item))
+            for target, item in prepared:
                 if "withdraw" in item:
                     ref = item["ref"]
                     known(ref)
@@ -519,13 +671,16 @@ class Store:
                     mid = self.db.execute("SELECT coalesce(max(id),0)+1 FROM memories").fetchone()[0]
                     version = 1
                 ref = f"m{mid}@{version}"
-                self.db.execute("INSERT INTO memories VALUES (?,?,1,?,?,?)",
-                                (mid, version, item["condition"], item["content"], compact(sources)))
+                self.db.execute("INSERT INTO memories(id,version,active,condition,content,sources,target) "
+                                "VALUES (?,?,1,?,?,?,?)",
+                                (mid, version, item["condition"], item["content"], compact(sources), target))
                 self.db.execute("INSERT INTO memory_times VALUES (?,?,?)", (mid, version, time.time()))
                 self._index(ref, "memory", item["condition"] + "\n" + item["content"])
                 changed.append(ref)
             for ref in retire_ids:
                 known(ref)
+                if writable_targets is not None and self.resolve(ref).get("target", "task") not in writable_targets:
+                    raise InvalidAction("This memory target is frozen in the current arm")
                 if ref in retired:
                     # Revising a version retires it implicitly. Listing it again names the
                     # same intent, so it is redundant rather than contradictory.

@@ -2,7 +2,6 @@
 """Collect December 8 MManager training examples with fixed model endpoints."""
 import argparse
 from contextlib import ExitStack
-from functools import partial
 from hashlib import sha256
 from importlib import import_module
 import json
@@ -18,7 +17,8 @@ if str(CODE_DIR) not in sys.path:
 
 from coevolving_memory.paths import artifact_path
 from continual_harness.clients import Endpoints
-from continual_harness.collection_1208 import ManagerDraw, collect_batch
+from continual_harness.coevolution import PROTOCOL as EVOLUTION_PROTOCOL
+from continual_harness.collection_1208 import ManagerDraw, SHORT_CREDIT_VERSION, SHORT_ROOT_SAMPLING, collect_batch
 
 
 def main():
@@ -47,7 +47,11 @@ def main():
                    help="Request per-token evidence from vLLM (default on for branches)")
     args = p.parse_args()
     branches = args.mode == "branches"
-    horizon = args.horizon if args.horizon is not None else (4 if branches else 0)
+    config = json.loads(args.environment_config.read_bytes())
+    short = config.get("protocol") == "feedback-coevolution"
+    horizon = args.horizon if args.horizon is not None else ((2 if short else 4) if branches else 0)
+    if short and horizon != (2 if branches else 0):
+        p.error("feedback-coevolution uses one subsequent log and one future query for Update branches")
     root_temperature = args.root_temperature
     continuation_temperature = args.continuation_temperature
     if args.temperature is not None:
@@ -65,7 +69,6 @@ def main():
     if branches and (root_temperature == 0 or args.branches < 2):
         p.error("Matched branches require stochastic root decoding and at least two samples")
     token_ids = args.token_ids if args.token_ids is not None else branches
-    config = json.loads(args.environment_config.read_bytes())
     if args.environment == "continual_harness.service_stream_1208:memorybench_environment":
         config.setdefault("manager_model", args.manager_model)
         if branches and not config.get("score_metric"):
@@ -79,6 +82,10 @@ def main():
                     branches=args.branches if branches else 1, horizon=horizon,
                     root_temperature=root_temperature, continuation_temperature=continuation_temperature,
                     token_ids=token_ids, seed=args.seed)
+    if short:
+        settings["evolution_protocol"] = EVOLUTION_PROTOCOL
+        settings["credit_protocol"] = SHORT_CREDIT_VERSION
+        settings["root_sampling"] = SHORT_ROOT_SAMPLING
     with ExitStack() as stack:
         import fcntl
         lock = stack.enter_context((path / "collector.lock").open("a"))
@@ -102,8 +109,11 @@ def main():
             stack.callback(environment.close)
         backend = Endpoints(path / "manager_usage.jsonl")
         stack.callback(backend.http.close)
-        draw = partial(ManagerDraw, backend, args.manager_model, args.manager_url,
-                       token_ids=token_ids)
+
+        def draw(seed, *, temperature, record=False):
+            return ManagerDraw(backend, args.manager_model, args.manager_url, temperature=temperature,
+                               seed=seed, record=record, token_ids=token_ids)
+
         for batch_id, shard, batch_seed in pending:
             with tempfile.NamedTemporaryFile(mode="w", dir=shard.parent, encoding="utf-8", delete=False) as output:
                 tmp = Path(output.name)

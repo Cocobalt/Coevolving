@@ -13,6 +13,7 @@ sys.path[:0] = [str(ROOT / "code/mmanager"), str(ROOT / "code")]
 from coevolving_memory.model import TokenCounter
 from continual_harness import Limits, MManager, Store
 from continual_harness.clients import Endpoints
+from continual_harness.coevolution import PROTOCOL as EVOLUTION_PROTOCOL
 from continual_harness.policy import CURRENT_POLICY
 from continual_harness.storage import compact
 
@@ -61,10 +62,16 @@ class Harness:
         directory.mkdir(parents=True, exist_ok=True)
         self.manager_counter = TokenCounter(args.manager_tokenizer)
         self.actor_counter = TokenCounter(args.actor_tokenizer)
-        self.limits = Limits()
+        self.policy_options = {}
+        if getattr(args, "read_policy", None) == "coevolution":
+            self.policy_options = dict(policy_evolution=True, memory_policy=args.memory_policy,
+                                       context_policy=args.context_policy)
+        self.limits = Limits(answers=1) if self.policy_options else Limits()
         self.identity = dict(policy=CURRENT_POLICY, manager=args.manager_model, actor=args.actor_model,
                              embedding=args.embedding_model, revision=args.model_revision, limits=asdict(self.limits),
                              actor_decode=ACTOR_DECODE, stream=stream)
+        if self.policy_options:
+            self.identity["management"] = dict(protocol=EVOLUTION_PROTOCOL, **self.policy_options)
         settings = directory / "settings.json"
         if settings.exists() and load(settings) != self.identity:
             raise ValueError(f"Output contains a different model or stream: {directory}")
@@ -86,4 +93,4 @@ class Harness:
             if row is None or row[0] != compact(self.identity):
                 raise ValueError("Frozen bank belongs to a different stream or configuration")
             yield MManager(store, self.manager, self.actor, self.actor_counter, limits=self.limits,
-                           feedback_gate=feedback_gate)
+                           feedback_gate=feedback_gate, **self.policy_options)

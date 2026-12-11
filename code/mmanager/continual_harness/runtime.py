@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import hashlib
 import json
 
@@ -75,7 +75,18 @@ def render_actor_messages(protected, supplement, *, mode="evidence"):
 class ContinualTF:
     def __init__(self, store, manager_chat, actor_chat, actor_counter, *, limits=Limits(),
                  policy_version="legacy-v1", before_root=None, after_decision=None, collect_decisions=False,
-                 actor_rendering="evidence"):
+                 actor_rendering="evidence", policy_evolution=False, memory_policy="dynamic",
+                 context_policy="dynamic", visible_policy_targets=None):
+        if policy_evolution:
+            from .coevolution import TARGETS
+            if policy_version != CURRENT_POLICY or actor_rendering != "evidence":
+                raise ValueError("Policy evolution requires continual-1208 and evidence rendering")
+            if memory_policy not in ("fixed", "dynamic") or context_policy not in ("fixed", "dynamic"):
+                raise ValueError("Each management policy must be fixed or dynamic")
+            visible_policy_targets = frozenset(TARGETS if visible_policy_targets is None else visible_policy_targets)
+            if not visible_policy_targets.issubset(TARGETS):
+                raise ValueError("Unknown management policy visibility target")
+            limits = replace(limits, answers=1)
         if policy_version not in POLICY_VERSIONS:
             raise ValueError(f"Unknown MManager policy version: {policy_version}")
         with store.transaction():
@@ -99,6 +110,12 @@ class ContinualTF:
         else:
             manager = GroundedManager if policy_version == "grounded-v2" else Manager
         self.manager = manager(store, manager_chat, actor_counter, limits)
+        if policy_evolution:
+            self.manager.policy_evolution = True
+            self.manager.memory_policy = memory_policy
+            self.manager.context_policy = context_policy
+            self.manager.visible_policy_targets = visible_policy_targets
+            self.manager.refine_retrieval = "memory-first"
         self.actor = actor_chat
         self.limits = limits
         self.before_root = before_root
@@ -115,6 +132,13 @@ class ContinualTF:
     def signature(arguments):
         return hashlib.sha256(compact(arguments).encode()).hexdigest()
 
+    def _request_signature(self, arguments):
+        if getattr(self.manager, "policy_evolution", False):
+            from .coevolution import PROTOCOL
+            arguments = [*arguments, PROTOCOL, self.manager.memory_policy, self.manager.context_policy,
+                         sorted(self.manager.visible_policy_targets)]
+        return self.signature(arguments)
+
     def _existing(self, key, signature):
         prior = self.store.db.execute("SELECT signature,result FROM requests WHERE key=?", (key,)).fetchone()
         if prior and prior["signature"] != signature:
@@ -122,7 +146,7 @@ class ContinualTF:
         return json.loads(prior["result"]) if prior else None
 
     def _once(self, key, arguments, work):
-        signature = self.signature(arguments)
+        signature = self._request_signature(arguments)
         with self.store.transaction():
             prior = self._existing(key, signature)
             if prior is not None:
@@ -250,7 +274,20 @@ class ContinualTF:
             # The request is already present above. Represent its position by reference,
             # while showing the actual rendered supplement and any later protected turns.
             # The immutable context event contains the exact actor input.
-            parts = json.loads(self.store.resolve(cref)["text"])
+            envelope = self.store.resolve(cref)
+            parts = json.loads(envelope["text"])
+            if getattr(self.manager, "policy_evolution", False) and envelope.get("reply_to"):
+                # The real producing decision is available for live service. An archived
+                # off-policy dialog has no such decision, even for the same text.
+                decision = self.store.resolve(envelope["reply_to"])
+                last = json.loads(decision["text"])
+                observed["delivery_decision"] = {
+                    "decision_ref": decision["ref"],
+                    "reads": [dict(tool=s["tool"], returned_refs=s.get("returned_refs", []))
+                              for s in last.get("steps", []) if s.get("charged_calls")],
+                    "lineage": last.get("delivery_lineage", [])}
+                if "context_policy" in self.manager.visible_policy_targets:
+                    observed["prior_context_policies"] = last.get("policy_adopted", [])
             start = 0
             for m in state["request"]:
                 for i in range(start, len(parts)):
@@ -307,7 +344,7 @@ class ContinualTF:
         configuration = ["live", original, max_tokens, feedback is not None]
         if getattr(self.manager, "feedback_gate", False):
             configuration.append("feedback_gate")
-        signature = self.signature(configuration)
+        signature = self._request_signature(configuration)
         # Each feedback, accepted patch and the next phase are durable together. Retries
         # continue after the last committed phase without regenerating an archived reply.
         while True:
@@ -345,6 +382,48 @@ class ContinualTF:
                     return result
                 self.store.db.execute("INSERT OR REPLACE INTO inflight VALUES (1,?,?,?,?)",
                                       (key, signature, phase, compact(state)))
+
+    def receive_delayed_feedback(self, key, answer_ref, feedback):
+        """Attach one later user outcome to a completed live episode and update today's bank."""
+        if not getattr(self.manager, "policy_evolution", False) or self.limits.answers != 1:
+            raise ValueError("Delayed feedback requires single-answer policy evolution")
+        if feedback.can_continue or not (feedback.text or feedback.actions):
+            raise ValueError("Delayed feedback requires a terminal user outcome")
+        body = {"text": feedback.text, "actions": list(feedback.actions), "env_continue": False}
+        db = self.store.db
+        with self.store.transaction():
+            row = db.execute("SELECT result FROM requests WHERE key=?", (key,)).fetchone()
+            report = json.loads(row["result"]) if row else {}
+            answers = report.get("answers", [])
+            if len(answers) != 1 or answers[0].get("ref") != answer_ref:
+                raise ValueError("Expected the exact answer of a completed single-answer live request")
+            answer = answers[0]
+            existing = answer.get("feedback")
+            if existing:
+                if (existing.get("arrival") == "delayed" and
+                        all(existing.get(k) == v for k, v in body.items())):
+                    return report
+                raise ValueError("This answer already has a different or synchronous outcome")
+            if db.execute("SELECT 1 FROM inflight").fetchone():
+                raise ValueError("Complete the active service operation before applying delayed feedback")
+            archived = self.store.resolve(answer_ref)
+            envelope = self.store.resolve(answer["context"])
+            if (archived["request"] != key or archived["kind"] != "answer" or archived["role"] != "assistant"
+                    or archived["reply_to"] != envelope["ref"] or envelope["request"] != key
+                    or envelope["kind"] != "delivered_context"):
+                raise ValueError("Answer and delivered context do not belong to the same live episode")
+            trace = json.loads(self.store.resolve(envelope["reply_to"])["text"])
+            request = [{"ref": f"e{r['id']}", "role": r["role"], "text": r["body"]} for r in db.execute(
+                "SELECT id,role,body FROM events WHERE request=? AND kind='request' ORDER BY id", (key,))]
+            ref = self.store.event(key, "user", "feedback", compact(body), reply_to=answer_ref)
+            answer["feedback"] = dict(ref=ref, reply_to=answer_ref, arrival="delayed", **body)
+            state = dict(request=request, view=trace.get("selected", []), supplement="",
+                         answers=answers, decisions=report["decisions"])
+            # _refine reopens the exact delivered context by reference. A terminal update never
+            # renders another actor prompt; only versions still active in the current bank are editable.
+            self._refine(key, [], state, 0)
+            db.execute("UPDATE requests SET result=? WHERE key=?", (compact(report), key))
+            return report
 
     def _terminal(self, key, obs, decisions):
         self._decision(key, "refine", {"can_continue": False, **obs}, [], "", decisions)
@@ -431,7 +510,7 @@ class ContinualTF:
                 obs.update(mode="recorded_feedback", answer=answer,
                            feedback={"ref": ref, "reply_to": answer["ref"], **body})
             self._terminal(key, obs, state["decisions"])
-        return self._ingest(key, self.signature(["dialog", messages, actions]), segments(), apply)
+        return self._ingest(key, self._request_signature(["dialog", messages, actions]), segments(), apply)
 
     def _ingest_recorded_turns(self, key, messages, actions, initial_count):
         def segments():
@@ -480,7 +559,7 @@ class ContinualTF:
             self._terminal(key, obs, state["decisions"])
 
         inferred = next((i for i, m in enumerate(messages) if m["role"] == "assistant"), len(messages))
-        signature = self.signature(["dialog", messages, actions] + ([initial_count] if initial_count != inferred else []))
+        signature = self._request_signature(["dialog", messages, actions] + ([initial_count] if initial_count != inferred else []))
         return self._ingest(key, signature, segments(), apply)
 
     def ingest_history(self, key, messages, *, block_tokens=4096):
@@ -524,7 +603,7 @@ class ContinualTF:
                       for ordinal, role, body, start in block]
             self._terminal(key, {"mode":"history_block", "events":events, "delivered_context":None,
                                  "feedback":None}, state["decisions"])
-        return self._ingest(key, self.signature(["history", block_tokens, messages]), blocks(), apply)
+        return self._ingest(key, self._request_signature(["history", block_tokens, messages]), blocks(), apply)
 
 
 class MManager(ContinualTF):
@@ -532,9 +611,12 @@ class MManager(ContinualTF):
 
     def __init__(self, store, manager_chat, actor_chat, actor_counter, *, limits=Limits(),
                  before_root=None, after_decision=None, collect_decisions=False, actor_rendering="evidence",
-                 feedback_gate=True):
+                 feedback_gate=True, policy_evolution=False, memory_policy="dynamic",
+                 context_policy="dynamic", visible_policy_targets=None):
         super().__init__(store, manager_chat, actor_chat, actor_counter, limits=limits,
                          policy_version=CURRENT_POLICY, before_root=before_root,
                          after_decision=after_decision, collect_decisions=collect_decisions,
-                         actor_rendering=actor_rendering)
-        self.manager.feedback_gate = feedback_gate
+                         actor_rendering=actor_rendering, policy_evolution=policy_evolution,
+                         memory_policy=memory_policy, context_policy=context_policy,
+                         visible_policy_targets=visible_policy_targets)
+        self.manager.feedback_gate = feedback_gate and not policy_evolution

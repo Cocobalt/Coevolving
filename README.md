@@ -1,6 +1,6 @@
 # Coevolving
 
-MManager 用一个冻结的 Qwen3.5-4B 管理记忆，一个冻结的 Qwen3.5-9B 作答。4B 在过去的回答与反馈出现后运行 Refine，写入或修订有来源的记忆。在新请求到达时，4B 运行 Prepare，选择给 9B 的补充材料，也可以空交付。参数训练仍是研究设计。[1208 方法稿与完整结果](docs/MManager_Motivation_Method_20261208.md)
+MManager 用共享的 Qwen3.5-4B 管理记忆与上下文，用冻结的 Qwen3.5-9B 作答。12 月 11 日新增了反馈策略协议。一个有版本的库同时保存任务经验、决定如何吸收新反馈的记忆策略、决定如何选材的上下文策略。Prepare 与 Update 加载各自所需的策略。对某次正式回答的反馈可以修订三个用途中的任意部分。[12 月 11 日四部分方法](docs/MManager_Feedback_Policy_Coevolution_20261211.md) · [12 月 8 日方法与 443 题结果](docs/MManager_Motivation_Method_20261208.md)
 
 ## 阅读代码
 
@@ -8,6 +8,7 @@ MManager 用一个冻结的 Qwen3.5-4B 管理记忆，一个冻结的 Qwen3.5-9B
 | --- | --- |
 | 一次请求、回答、反馈、重答和冻结首答如何衔接？ | [运行时与 9B 输入](code/mmanager/continual_harness/runtime.py) |
 | 4B 用什么提示、检索工具和动作修改记忆？ | [Prepare / Refine 策略](code/mmanager/continual_harness/policy_1208.py) |
+| 策略怎样读取、采用、关联反馈和修订？ | [三种用途与四臂冻结](code/mmanager/continual_harness/coevolution.py) · [新对象对照](code/mmanager/run_policy_transfer.py) |
 | 怎样确认过去的用户反馈支持这条记忆，并且它适用于当前题？ | [反馈审核](code/mmanager/continual_harness/feedback_gate.py) |
 | 来源、版本、容量、FTS5 与向量检索如何实现？ | [SQLite 存储与检索](code/mmanager/continual_harness/storage.py) |
 | 既有对话如何转成历史请求、实际回答和反馈？ | [MemoryBench 数据适配](code/mmanager/continual_harness/memorybench.py) |
@@ -35,6 +36,20 @@ python code/mmanager/run_mmanager.py stream "${models[@]}" \
 ```
 
 示例先摄入一段包含真实角色顺序的虚构更正，再对一个新对象做冻结首答。终端输出包含实际交付材料和回答。每次独立服务流使用自己的工作目录。有鉴权的部署从环境变量 `MMANAGER_API_KEY` 读取凭据。服务入口默认为双路检索、独立引用消息和反馈审核。使用 `--no-feedback-gate` 开放交付。[示例输入](examples/feedback.jsonl) · [完整命令行](code/mmanager/run_continual_tf.py)
+
+## 运行反馈策略协议
+
+在同一组模型端点上启用 `--policy-evolution`。每个请求正式回答一次，随后接收反馈。Update 优先检索旧任务版本。两类策略均可设为 `fixed` 或 `dynamic`，每个组合使用独立的工作目录。四组均可更新任务经验。服务流的 `delayed_feedback` 操作以请求 ID 和实际 `answer_ref` 绑定后来收到的反馈。
+
+```bash
+python code/mmanager/run_mmanager.py stream "${models[@]}" --policy-evolution \
+  --memory-policy dynamic --context-policy dynamic --collect-decisions \
+  --work-dir runs/feedback-policies --input examples/feedback.jsonl
+python code/mmanager/run_policy_transfer.py "${models[@]}" --stream examples/transfer_fixture.json \
+  --work-dir runs/transfer
+```
+
+MemoryBench 四臂入口使用 `--read-policy coevolution`，同时指定 `--memory-policy` 和 `--context-policy`。短续程采集在 JSON 环境配置中指定 `"protocol": "feedback-coevolution"`。Prepare 的四个候选对当题首答计分。Update 的四个候选共享当时的实际回答与反馈，再经历一条保有原回答和反馈的训练日志以及一道未来题。等效根动作复用后效，不同效果才可能产生非零优势。当前实测均为冻结权重。[采集入口](code/mmanager/run_collect_mmanager.py) · [资格与时序](code/mmanager/continual_harness/service_stream_1208.py) · [用例](tests/test_short_feedback_credit.py)
 
 ## MemoryBench
 
@@ -81,3 +96,11 @@ python -m evaluation.banking "${models[@]}" --work-dir runs/banking
 ## 已测范围
 
 4B＋9B 的四个 MemoryBench 配置在相同 443 题上的均分分别为混合库旧版 0.5602、混合库新版开放交付 0.5638、单库开放交付 0.5571、单库反馈审核 0.5855，同一 9B 的 Vanilla 为 0.5861。Banking L1 上旧版、新版和 Vanilla 分别成功 93、86、91 题。旧版在这里保留历史成绩，当前评测入口实现 12 月 11 日协议。详细表格给出 LL 的覆盖情况、每种配置的写入和交付频率、逐数据集分数以及开发消融。[全部配置与成绩](docs/MManager_Motivation_Method_20261208.md#configuration-scores) · [聚合结果](evaluation/reported_20261211.json)
+
+### 反馈策略的开发证据
+
+- 相同 Qwen3.5-9B 回答四个新对象时，空交付答对 0/4，人工选取有依据的原文答对 4/4。更严格的人工策略干预用相同规则跨两组任务：退件两题在隐藏/显示读策略时为 0/2、2/2，海报两题均为 2/2。两次写策略干预中，4B 都声明采用规则，又都实际执行 KEEP。
+- 在一次真实 4B 撤回输出中，旧版本的间接出处触发了误拒。修复后原输出能产生一条记忆策略。给同一后续回答相同的纠正，显示这条自主策略时，4B 退休了旧策略，又把新任务事实写成管理策略；隐藏时全部 KEEP。两侧都保留了过时的任务要求，最终两道新对象题均为 0/2。
+- NFCats 和 WritingPrompts 各 3 条历史、各 2 道冻结测试题的小面板用于检验实际策略操作。间接来源修复后的 v3 均分为 Vanilla 0.750，固定/固定 0.700，固定/动态 0.600，动态/固定 0.650，动态/动态 0.650。每个 MManager 组有 12 次 Update，其中 6 次有与原回答关联的用户反馈，任务经验和两类策略都选择 KEEP。四组均向同一道电影题交付与问题无关的蜘蛛旧题。它们之间的分差来自另一道实际 Actor 输入完全相同的写作题。
+- v4 在相同预算内给每份候选分别指定来源判断和当前用途。只有同时报告 `supported` 与 `useful` 才会交付，所有提议和省略理由保存在 `delivery_review`。同一四题面板的 Vanilla 为 0.750，四臂依次为 0.750、0.850、0.800、0.825；16/16 个 MManager 首答的 Actor 输入与 Vanilla 相同，6 次有反馈的更新全部 KEEP。这些分差不能证明学习收益。
+- 在两个固定合成根上，v4 对 Prepare 独立采样四次，三种实际效果的四个采样得分为 0、1、0、1。其中一条把含正确代码的记忆判为受反证，运行时按其判断省略。Update 四个采样都是等效 KEEP，只有一次后续作答，四个优势均为零。25 项机制检查和原持续服务的 4 项回归通过，完成了冻结权重下的执行与信用检验。

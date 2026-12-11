@@ -5,7 +5,7 @@ from copy import deepcopy
 from itertools import islice, zip_longest
 import json
 
-from . import feedback_gate
+from . import coevolution, feedback_gate
 from .policy import Manager, _array, _object, _refs, cited_refs, require_known
 from .storage import EVENT, MEMORY, InvalidAction, RecoverableAction, compact
 
@@ -74,7 +74,8 @@ def _ref_schema(refs):
     return {"anyOf": [exact, span]}
 
 
-def _schema(prepare, continuing, readable, openable, active, targets, can_read, *, review_delivery=False):
+def _schema(prepare, continuing, readable, openable, active, targets, can_read, *, review_delivery=False,
+            assess_delivery=False):
     text = {"type": "string"}
     refs = _ref_schema(readable)
     sources = _list_of(refs, nonempty=True)
@@ -92,7 +93,7 @@ def _schema(prepare, continuing, readable, openable, active, targets, can_read, 
         "upserts": _list_of({"anyOf": upsert}, possible=not prepare and bool(readable)),
         "retire_ids": _list_of(_refs(active) if active else text, possible=not prepare and bool(active)),
     })
-    scope = {"applicability": text} if prepare else {}
+    scope = (coevolution.assessment_fields() if assess_delivery else {"applicability":text}) if prepare else {}
     item = {"anyOf": [_object({"ref": refs, **scope}), _object({"text": text, "sources": sources, **scope})]}
     if review_delivery:
         item = _object({"ref": _refs(active) if active else text})
@@ -194,7 +195,12 @@ class ContinualManager(Manager):
     on_step = None  # Optional per-instance callable for collecting full model I/O outside the archive.
     validate_delivery = None  # Runtime check of D + V plus reserved executor output before committing M.
     prepare_retrieval = "dual"
+    refine_retrieval = "optional"
     feedback_gate = False
+    policy_evolution = False
+    memory_policy = "dynamic"
+    context_policy = "dynamic"
+    visible_policy_targets = frozenset(coevolution.TARGETS)
 
     def _context(self, items, readable):
         rendered = []
@@ -255,18 +261,20 @@ class ContinualManager(Manager):
             paired = zip_longest(*channels)
             yield from islice((row for pair in paired for row in pair if row is not None), 10)
             return
+        scope = {"memory_target": "task", "public_only": True} if self.policy_evolution else {}
         if action["tool"] == "search":
             hits = self.store.search(action["query"], action["target"], exclude_events=own_events,
-                                     primary_evidence=True)
+                                     primary_evidence=True, **scope)
             records = (self.store.resolve(hit["ref"], with_times=True) for hit in hits)
         elif action["tool"] == "open_case":
             require_known(action["ref"], openable)
-            records = self.store.open_case(action["ref"], before_event=case_before, with_times=True)
+            records = self.store.open_case(action["ref"], before_event=case_before, with_times=True,
+                                           **({"public_only": True} if self.policy_evolution else {}))
         else:
             refs = dict.fromkeys(action["refs"])
             for ref in refs:
                 require_known(ref, openable)
-            records = (row for ref in refs for row in self.store.open(ref, with_times=True))
+            records = (row for ref in refs for row in self.store.open(ref, with_times=True, **scope))
         for row in records:
             ref = row["ref"]
             event = EVENT.fullmatch(ref)
@@ -290,7 +298,7 @@ class ContinualManager(Manager):
             raise ValueError(f"Unknown manager role {role!r}")
         prepare = role == "prepare"
         continuing = bool(observed.get("can_continue"))
-        review_delivery = self.feedback_gate and (prepare or continuing)
+        review_delivery = self.feedback_gate and not self.policy_evolution and (prepare or continuing)
         own_events = {int(EVENT.fullmatch(r)[1]) for r in cited_refs(observed.get("request", []))
                       if prepare and EVENT.fullmatch(r)}
         # Only content actually included in the observation earns a directly usable citation.
@@ -298,10 +306,16 @@ class ContinualManager(Manager):
                             observed.get("answer"), observed.get("feedback"), observed.get("delivered_context")]
         case_before = min((int(EVENT.fullmatch(row["ref"])[1]) for row in observed_records
                            if row and EVENT.fullmatch(row.get("ref", ""))), default=None)
+        if self.policy_evolution and (observed.get("feedback") or {}).get("arrival") == "delayed":
+            case_before = int(EVENT.fullmatch(observed["feedback"]["ref"])[1])
         readable = {row["ref"] for row in observed_records
                     if row and row.get("ref") and not row.get("ref_only") and not prepare}
         readable.update(item["ref"] for item in previous_view if "ref" in item)
         openable = readable | cited_refs(observed) | cited_refs(previous_view)
+        scope = {"memory_target": "task", "public_only": True} if self.policy_evolution else {}
+        if scope:
+            readable = {r for r in readable if self.store.visible_ref(r, **scope)}
+            openable = {r for r in openable if self.store.visible_ref(r, **scope)}
         if own_events:
             openable = {ref for ref in openable
                         if not EVENT.fullmatch(ref) or int(EVENT.fullmatch(ref)[1]) not in own_events}
@@ -312,13 +326,21 @@ class ContinualManager(Manager):
                 if record["active"]:
                     active[ref] = record["sources"]
         targets = {name for name in ("memory", "source")
-                   if self.store.has_candidates(name, exclude_events=own_events, primary_evidence=True)}
+                   if self.store.has_candidates(name, exclude_events=own_events, primary_evidence=True, **scope)}
         if self.prepare_retrieval not in ("dual", "single"):
             raise ValueError(f"Unknown Prepare retrieval mode {self.prepare_retrieval!r}")
+        if self.refine_retrieval not in ("optional", "memory-first"):
+            raise ValueError(f"Unknown Refine retrieval mode {self.refine_retrieval!r}")
+        common = COMMON
         instruction = PREPARE if prepare else REFINE
+        if self.policy_evolution:
+            common = coevolution.ACCESS
+            instruction += "\n" + coevolution.GUIDANCE
+            if prepare:
+                instruction += "\n" + coevolution.ASSESS
         if review_delivery:
             instruction = feedback_gate.NOMINATE if prepare else instruction + "\n" + feedback_gate.NOMINATE
-        messages = [{"role": "system", "content": COMMON + "\n" + instruction},
+        messages = [{"role": "system", "content": common + "\n" + instruction},
                     {"role": "user", "content": compact(observed)}]
         used = {"tool_calls": 0, "read_tokens": 0, "output_tokens": 0, "input_tokens": 0}
         refusals = 0  # recoverable commit rejections this decision has already absorbed
@@ -328,6 +350,15 @@ class ContinualManager(Manager):
         trace = {"role": role, "policy_version": VERSION, "steps": [], "usage": used}
         if prepare:
             trace["retrieval"] = self.prepare_retrieval
+        elif self.refine_retrieval != "optional":
+            trace["refine_retrieval"] = self.refine_retrieval
+        cycle = coevolution.PolicyCycle(self, prepare, observed, used, trace) if self.policy_evolution else None
+        if cycle:
+            if prepare:
+                trace.update(delivery_review=[], delivered_items=[])
+            for page in cycle.observations():
+                messages[-1]["content"] += "\n" + compact(page)
+        preload_calls = used["tool_calls"]
         try:
             while used["output_tokens"] < self.limits.output:
                 left = self.limits.output - used["output_tokens"]
@@ -335,12 +366,25 @@ class ContinualManager(Manager):
                 # Relevance review reads the cited feedback and costs one tool call.
                 calls_left = max(0, self.limits.tools - used["tool_calls"] - int(review_delivery))
                 schema = _schema(prepare, continuing, readable, openable, active, targets - paused_targets,
-                                 read_left > 0 and calls_left > 0, review_delivery=review_delivery)
-                if (prepare and self.prepare_retrieval == "dual" and not used["tool_calls"]
+                                 read_left > 0 and calls_left > 0, review_delivery=review_delivery,
+                                 assess_delivery=self.policy_evolution and prepare)
+                if cycle:
+                    cycle.schema(schema, prepare)
+                if (prepare and self.prepare_retrieval == "dual" and used["tool_calls"] == preload_calls
                         and targets and calls_left >= len(targets) and read_left > 0):
                     target = "both" if len(targets) == 2 else next(iter(targets))
                     schema = _object({"action": _object({"tool": {"const": "search"}, "query": {"type": "string"},
                                                          "target": {"const": target}})})
+                elif (not prepare and self.refine_retrieval == "memory-first" and not active
+                      and "memory" in targets - paused_targets and calls_left > 0 and read_left > 0
+                      and not any(target in ("memory", "both") for target, _ in searched)):
+                    # A recorded episode does not come with previously read memory.
+                    # Give the writer a chance to see editable versions before it
+                    # creates another item. The query is still the manager's choice;
+                    # clipped/empty results do not guarantee an editable candidate.
+                    schema = _object({"action": _object({"tool": {"const": "search"},
+                        "query": {"type": "string"}, "target": {"const": "memory"}})})
+                    trace["memory_search_required"] = True
                 budgets = {"remaining_tools": calls_left, "remaining_read_tokens": read_left,
                            "remaining_output_tokens": left}
                 if not prepare:
@@ -380,6 +424,10 @@ class ContinualManager(Manager):
                             supplement = self._context(view, readable)
                         elif ctx["mode"] == "KEEP":
                             view, supplement = previous_view, previous_text
+                        elif cycle and prepare:
+                            view, audit = coevolution.assess_delivery(ctx["items"])
+                            step["delivery_review"] = trace["delivery_review"] = audit
+                            supplement = self._context(view, readable)
                         else:
                             # The order of first occurrences matters; exact copies do not add evidence.
                             unique = {}
@@ -391,7 +439,15 @@ class ContinualManager(Manager):
                             if self.validate_delivery is not None:
                                 self.validate_delivery(supplement)
                             memory = action["memory"]
-                            if not prepare:
+                            if cycle:
+                                if not prepare:
+                                    action = cycle.effective_action(action, readable)
+                                uses = cycle.adoption(action, readable)
+                                evidence = cycle.outcome(action, uses, view, readable)
+                                if not prepare:
+                                    trace["changed"] = cycle.patch(action, readable)
+                                trace.update(evidence)
+                            elif not prepare:
                                 trace["changed"] = self.store.patch(memory["upserts"], memory["retire_ids"],
                                     lambda r: require_known(r, readable), self.limits.memory,
                                     expand_sources=True, preserve_unchanged_sources=True)
@@ -413,6 +469,8 @@ class ContinualManager(Manager):
                                                   "a second rejection ends the decision as a joint NOOP."})}])
                             continue
                         trace.update(status="accepted", commit=action, selected=view)
+                        if cycle and prepare:
+                            trace["delivered_items"] = view
                         return view, supplement, trace
 
                     if action["tool"] == "search":
@@ -455,6 +513,8 @@ class ContinualManager(Manager):
                     openable.update(cited_refs(rows))
                     openable.update(row["open_ref"] for row in rows if "open_ref" in row)
                     openable.update(row["event_ref"] for row in rows if "event_ref" in row)
+                    if scope:
+                        openable = {r for r in openable if self.store.visible_ref(r, **scope)}
                     active.update({row["ref"]: row["sources"] for row in rows if row.get("active") and "ref" in row})
                     step["returned_refs"] = [row.get("ref") or row["open_ref"] for row in rows]
                     messages.extend([{"role": "assistant", "content": raw},

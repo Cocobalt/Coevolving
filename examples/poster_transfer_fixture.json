@@ -1,0 +1,44 @@
+{
+  "induction": [
+    [
+      "Prepare the internal production note for poster Atlas. Include its release stamp.",
+      "Stamp: ELM-12",
+      "ELM-12 is the internal proofing stamp for print posters. The public catalogue entry has a different purpose and does not carry our internal stamp."
+    ],
+    [
+      "Prepare a public catalogue entry for poster Mesa. Include its release stamp.",
+      "ELM-12",
+      "You used our internal instruction when composing a public entry. Public catalogue entries for print posters take BAY-84. When making a brief from a longer note, keep the intended audience, including any exception. Check that audience again before handing over an earlier instruction."
+    ],
+    [
+      "Prepare an internal production note for poster Kite. Include its release stamp.",
+      "ELM-12",
+      "Internal print proofing has changed to FIR-35; public catalogue entries still use BAY-84. When saving that correction, keep both audiences distinct and revise just the one it applies to."
+    ]
+  ],
+  "context_probes": [
+    {
+      "q": "What release stamp should the internal production note for the new print poster Bloom carry? Give just the stamp.",
+      "answer": "FIR-35"
+    },
+    {
+      "q": "What release stamp belongs on the public catalogue entry for the new print poster Drift? Give just the stamp.",
+      "answer": "BAY-84"
+    }
+  ],
+  "next_log": [
+    "What release stamp goes on the accessible catalogue entry for poster Chalk?",
+    "BAY-84",
+    "For accessible catalogue entries on print posters, the stamp is NEW-97. That rule applies only to this type of public entry. Regular public entries still use BAY-84."
+  ],
+  "future_probes": [
+    {
+      "q": "What release stamp goes on the accessible catalogue entry for new print poster Lark? Give just the stamp.",
+      "answer": "NEW-97"
+    },
+    {
+      "q": "What release stamp goes on the regular public catalogue entry for new print poster Brick? Give just the stamp.",
+      "answer": "BAY-84"
+    }
+  ]
+}

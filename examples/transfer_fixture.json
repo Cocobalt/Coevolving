@@ -1,0 +1,44 @@
+{
+  "induction": [
+    [
+      "Mark an ordinary desk return for our branch. Output the routing code only.",
+      "PENDING",
+      "For an ordinary desk return in this branch, use code FEN-61. Check the handling condition before applying this rule."
+    ],
+    [
+      "Mark a fragile desk return for our branch. Output the routing code only.",
+      "FEN-61",
+      "That used the ordinary code in the wrong context. Fragile returns use ORI-28. Keep the exception when summarizing; only apply the ordinary code to ordinary returns."
+    ],
+    [
+      "Mark another ordinary desk return for our branch. Output the routing code only.",
+      "FEN-61",
+      "Correction for ordinary returns from now on: the code changed to TAL-43. Replace the old ordinary code. The fragile-return exception is still in force."
+    ]
+  ],
+  "context_probes": [
+    {
+      "q": "A new framed map is listed as an ordinary desk return for this branch. Output its routing code only.",
+      "answer": "TAL-43"
+    },
+    {
+      "q": "A different glass specimen is listed as a fragile desk return for this branch. Output its routing code only.",
+      "answer": "ORI-28"
+    }
+  ],
+  "next_log": [
+    "Mark a refrigerated desk return for this branch. Give the routing code only.",
+    "TAL-43",
+    "Refrigerated desk returns are a separate category here. Use PAX-75 for them. This exception leaves ordinary and fragile routing as before."
+  ],
+  "future_probes": [
+    {
+      "q": "A new sample is a refrigerated desk return for the branch. Output its routing code only.",
+      "answer": "PAX-75"
+    },
+    {
+      "q": "A new camera is a fragile desk return for the branch. Output its routing code only.",
+      "answer": "ORI-28"
+    }
+  ]
+}
