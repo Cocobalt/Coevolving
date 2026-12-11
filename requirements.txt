@@ -1,0 +1,5 @@
+httpx>=0.27,<1
+jsonschema>=4.18,<5
+numpy>=1.24,<3
+tokenizers>=0.20,<1
+pyarrow>=15
