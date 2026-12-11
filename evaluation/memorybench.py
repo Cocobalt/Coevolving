@@ -86,6 +86,9 @@ def run(args):
             if ds.ids[split] != ordered:
                 raise ValueError(f"Unexpected MemoryBench data release for {split}/{name}")
     base = args.work_dir / args.bank_scope / args.group
+    if getattr(args, "collect_decisions", False):
+        # A bank or answer cached without raw calls cannot supply a decision trace.
+        base = base / "decision_capture"
     if args.read_policy == "coevolution":
         base = base / EVOLUTION_PROTOCOL / f"memory-{args.memory_policy}_context-{args.context_policy}"
     out = base / args.read_policy
@@ -116,6 +119,8 @@ def main():
     parser.add_argument("--group", choices=PARTITIONS, required=True)
     parser.add_argument("--bank-scope", choices=("single", "mixed"), required=True)
     parser.add_argument("--read-policy", choices=("open", "feedback", "coevolution"), required=True)
+    parser.add_argument("--collect-decisions", action="store_true",
+                        help="Record Manager inputs, schemas and outputs in the training bank and frozen answers")
     parser.add_argument("--memory-policy", choices=("fixed","dynamic"))
     parser.add_argument("--context-policy", choices=("fixed","dynamic"))
     parser.add_argument("--data-root", type=Path, default=ROOT / "benchmarks/MemoryBench/balanced")

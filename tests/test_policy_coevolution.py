@@ -213,6 +213,8 @@ class LifecycleTests(unittest.TestCase):
         original=self.h.serve("delay",self.query,max_tokens=80)
         answer=original["answers"][0]["ref"]
         def intermediate(ob, policies, pages, schema):
+            self.assertIsNone(ob["delivered_context"])
+            self.assertNotIn("delivery_decision", ob)
             return choose(edits=[dict(target="task",ref="m1@1",condition="ticket",content="Newer C",
                                       sources=[ob["feedback"]["ref"]])])
         self.chat.commit=intermediate
@@ -234,6 +236,7 @@ class LifecycleTests(unittest.TestCase):
         result=self.h.receive_delayed_feedback("delay",answer,Feedback("Use D."))
         self.assertEqual(len(self.actor_inputs),2)
         self.assertEqual(result["answers"][0]["feedback"]["arrival"],"delayed")
+        self.assertEqual(result["dialog"][-1], {"role": "user", "content": "Use D."})
         self.assertTrue(self.store.resolve("m1@3")["active"])
         calls=len(self.chat.inputs)
         self.assertEqual(self.h.receive_delayed_feedback("delay",answer,Feedback("Use D.")),result)
@@ -256,6 +259,40 @@ class LifecycleTests(unittest.TestCase):
         result=self.h.serve("holdout",self.query,max_tokens=80,frozen=True)
         self.assertEqual(result["manager_trace"][0]["policy_loaded"],[])
         self.assertEqual(self.store.snapshot(),before)
+
+    def test_online_feedback_can_identify_an_omission_and_change_next_prepare(self):
+        self.seed()
+        def choose_action(ob, policies, pages, schema):
+            if "answer" not in ob:
+                return choose(prepare=True, items=[dict(ref="m1@1", **judgments(use="unnecessary"))])
+            receipt = ob["delivery_decision"]
+            self.assertEqual(receipt["status"], "accepted")
+            self.assertEqual(receipt["lineage"], [])
+            self.assertEqual(receipt["review_count"], 1)
+            self.assertEqual(receipt["candidate_reviews"], [dict(sources=["m1@1"], representation="reference",
+                source_support="supported", current_use="unnecessary", omitted_for=["current_use"])])
+            refs = [ob["feedback"]["ref"], ob["answer"]["ref"]]
+            return choose(edits=[policy("context_policy", "select_memory", refs, ref="m3@1")])
+
+        def reply_to_answer(dialog):
+            self.assertEqual(dialog[-1], {"role": "assistant", "content": "Ticket response"})
+            self.assertNotIn("Use format B", compact(self.actor_inputs[-1]))
+            return Feedback("You omitted the applicable format B from this ticket.")
+
+        self.chat.commit = choose_action
+        result = self.h.serve("omission", self.query, reply_to_answer, max_tokens=80)
+        answer, = result["answers"]
+        self.assertEqual(answer["feedback"]["reply_to"], answer["ref"])
+        self.assertIn(answer["feedback"]["ref"], self.store.resolve("m3@2")["sources"])
+        def apply_revision(ob, policies, pages, schema):
+            self.assertEqual(policies[0]["ref"], "m3@2")
+            return choose(prepare=True, items=[dict(ref="m1@1", **judgments())],
+                          uses=[dict(ref="m3@2", checked=["m1@1"], reason="Check the ticket format.")])
+        self.chat.commit = apply_revision
+        followup = self.h.serve("new-object", [{"role":"user", "content":"Format another customer ticket."}],
+                                max_tokens=80, frozen=True)
+        self.assertIn("Use format B", compact(followup["messages"]))
+        self.assertEqual(followup["manager_trace"][0]["policy_adopted"], ["m3@2"])
 
     def test_delivery_uses_both_declared_verdicts_and_indexes_only_delivered_items(self):
         self.seed()

@@ -62,6 +62,7 @@ class Harness:
         directory.mkdir(parents=True, exist_ok=True)
         self.manager_counter = TokenCounter(args.manager_tokenizer)
         self.actor_counter = TokenCounter(args.actor_tokenizer)
+        self.collect_decisions = getattr(args, "collect_decisions", False)
         self.policy_options = {}
         if getattr(args, "read_policy", None) == "coevolution":
             self.policy_options = dict(policy_evolution=True, memory_policy=args.memory_policy,
@@ -93,4 +94,5 @@ class Harness:
             if row is None or row[0] != compact(self.identity):
                 raise ValueError("Frozen bank belongs to a different stream or configuration")
             yield MManager(store, self.manager, self.actor, self.actor_counter, limits=self.limits,
-                           feedback_gate=feedback_gate, **self.policy_options)
+                           feedback_gate=feedback_gate, collect_decisions=self.collect_decisions,
+                           **self.policy_options)

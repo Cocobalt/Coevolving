@@ -2,10 +2,10 @@
 import json
 
 from .policy import _array, _object, _refs, _visible_query, require_known
-from .storage import EVENT, MEMORY, InvalidAction, compact
+from .storage import EVENT, MEMORY, InvalidAction, RecoverableAction, compact
 
 
-PROTOCOL = "coevolution_explicit_views_v4"
+PROTOCOL = "coevolution_feedback_provenance_v6"
 TARGETS = ("memory_policy", "context_policy")
 OPERATIONS = {
     "memory_policy": ("add", "update", "retire", "merge", "keep"),
@@ -50,6 +50,15 @@ request. Choose useful, unnecessary or uncertain and identify the decision or mi
 Only supported and useful items are delivered. A raw excerpt can establish what was said;
 when the task needs a current rule, check whether that rule still applies. A summary may
 preserve an exception or explain a correction. Prefer an empty list when nothing helps."""
+
+TERMINAL_UPDATE = """The answer is final. In the commit, context.mode is fixed to KEEP because
+there is no next answer to re-render. Now decide the persistent memory fields independently.
+Compare the actual feedback with the applicable active records. A new scoped requirement,
+correction, exception or withdrawal may warrant a task edit even after the answer is final.
+Use KEEP for a view when the evidence supports no reusable change to that view. A fixed log
+contains the original answer and feedback; it does not show how this manager prepared them.
+The request, answer, and feedback text in the observation can be cited directly. Open other
+references when you need missing evidence, and commit once you can decide."""
 
 
 def assessment_fields():
@@ -199,6 +208,33 @@ class PolicyCycle:
             views[target] = {"anyOf":[keep, edit]}
         action["properties"]["memory"] = _object(views)
 
+    def _check_task_feedback(self, proposal, evidence, readable):
+        """Keep claimed feedback support attached to a resulting task version."""
+        def includes_feedback(sources):
+            return any(ref.partition(":")[0] == self.feedback for ref in sources)
+
+        entries = proposal["upserts"]
+        if (not self.linked or not includes_feedback(evidence) or proposal["retire_ids"]
+                or any("withdraw" in item for item in entries)):
+            # Withdrawals can use feedback to remove support. It need not become a
+            # supporting citation on the surviving fact.
+            return
+        store = self.manager.store
+        for item in entries:
+            sources = store.source_refs(item["sources"], lambda r: require_known(r, readable))
+            if includes_feedback(sources):
+                return
+            if "ref" in item:
+                old = store.resolve(item["ref"])
+                if (item["condition"] == old["condition"] and item["content"] == old["content"]
+                        and includes_feedback(old["sources"])):
+                    # Store.patch preserves prior sources for an unchanged claim.
+                    return
+        raise RecoverableAction(
+            f"Task EDIT claims current feedback {self.feedback} as evidence, but none of the resulting "
+            "task records cites it. Add its reference only to the record it supports. If the feedback "
+            "only triggered review, remove it from task.evidence and cite the actual grounds there.")
+
     def effective_action(self, action, readable):
         """Translate independent view decisions to one atomic, versioned bank patch."""
         flat = {"upserts":[], "retire_ids":[]}
@@ -216,6 +252,8 @@ class PolicyCycle:
             if not proposal["upserts"] and not proposal["retire_ids"]:
                 raise InvalidAction("An empty edit should be expressed as KEEP")
             cited = self.manager.store.source_refs(proposal["evidence"], lambda r: require_known(r, readable))
+            if target == "task":
+                self._check_task_feedback(proposal, cited, readable)
             if target in TARGETS:
                 if self.feedback not in {"e"+EVENT.fullmatch(ref)[1] for ref in cited}:
                     raise InvalidAction("A management policy edit needs evidence from the current user feedback")

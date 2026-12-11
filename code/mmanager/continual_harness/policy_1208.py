@@ -75,7 +75,7 @@ def _ref_schema(refs):
 
 
 def _schema(prepare, continuing, readable, openable, active, targets, can_read, *, review_delivery=False,
-            assess_delivery=False):
+            assess_delivery=False, case_refs=None):
     text = {"type": "string"}
     refs = _ref_schema(readable)
     sources = _list_of(refs, nonempty=True)
@@ -106,7 +106,8 @@ def _schema(prepare, continuing, readable, openable, active, targets, can_read, 
         actions.append(_object({"tool": {"const": "search"}, "query": text, "target": _refs(targets)}))
     if can_read and openable:
         actions.append(_object({"tool": {"const": "open"}, "refs": _list_of(_ref_schema(openable), nonempty=True)}))
-        case_refs = {ref for ref in openable if EVENT.fullmatch(ref)}
+        if case_refs is None:
+            case_refs = {ref for ref in openable if EVENT.fullmatch(ref)}
         if case_refs:
             actions.append(_object({"tool": {"const": "open_case"}, "ref": _refs(case_refs)}))
     return _object({"action": {"anyOf": actions}})
@@ -338,6 +339,8 @@ class ContinualManager(Manager):
             instruction += "\n" + coevolution.GUIDANCE
             if prepare:
                 instruction += "\n" + coevolution.ASSESS
+            elif not continuing:
+                instruction += "\n" + coevolution.TERMINAL_UPDATE
         if review_delivery:
             instruction = feedback_gate.NOMINATE if prepare else instruction + "\n" + feedback_gate.NOMINATE
         messages = [{"role": "system", "content": common + "\n" + instruction},
@@ -345,6 +348,7 @@ class ContinualManager(Manager):
         used = {"tool_calls": 0, "read_tokens": 0, "output_tokens": 0, "input_tokens": 0}
         refusals = 0  # recoverable commit rejections this decision has already absorbed
         searched = set()
+        opened = set()
         warned_duplicate = False
         paused_targets = set()
         trace = {"role": role, "policy_version": VERSION, "steps": [], "usage": used}
@@ -359,15 +363,28 @@ class ContinualManager(Manager):
             for page in cycle.observations():
                 messages[-1]["content"] += "\n" + compact(page)
         preload_calls = used["tool_calls"]
+        update_tools = bool(cycle and not prepare)
+        # Store.open_case excludes the current request and events at/after the
+        # cutoff. Mirror that boundary in the action space, including delayed updates.
+        same_case = set()
+        if update_tools and case_before is not None:
+            same_case = {row[0] for row in self.store.db.execute(
+                "SELECT id FROM events WHERE request=(SELECT request FROM events WHERE id=?)",
+                (case_before,))}
         try:
             while used["output_tokens"] < self.limits.output:
                 left = self.limits.output - used["output_tokens"]
                 read_left = self.limits.read - used["read_tokens"]
                 # Relevance review reads the cited feedback and costs one tool call.
                 calls_left = max(0, self.limits.tools - used["tool_calls"] - int(review_delivery))
+                case_refs = None
+                if same_case and read_left > 0 and calls_left > 0:
+                    case_refs = {ref for ref in openable if (event := EVENT.fullmatch(ref))
+                                 and int(event[1]) < case_before and int(event[1]) not in same_case
+                                 and ("open_case", (ref,)) not in opened}
                 schema = _schema(prepare, continuing, readable, openable, active, targets - paused_targets,
                                  read_left > 0 and calls_left > 0, review_delivery=review_delivery,
-                                 assess_delivery=self.policy_evolution and prepare)
+                                 assess_delivery=self.policy_evolution and prepare, case_refs=case_refs)
                 if cycle:
                     cycle.schema(schema, prepare)
                 if (prepare and self.prepare_retrieval == "dual" and used["tool_calls"] == preload_calls
@@ -501,9 +518,27 @@ class ContinualManager(Manager):
                     charged = 2 if action.get("target") == "both" else 1
                     used["tool_calls"] += charged
                     step["charged_calls"] = charged
-                    records = self._records(action, openable, own_events, case_before)
-                    rows = _budgeted(records, self.counter, read_left)
-                    tool_result = compact(rows)
+                    try:
+                        if update_tools and action["tool"] in ("open", "open_case"):
+                            refs = action["refs"] if action["tool"] == "open" else [action["ref"]]
+                            read_key = (action["tool"], tuple(dict.fromkeys(refs)))
+                            if read_key in opened:
+                                raise InvalidAction("This read was already returned in this decision")
+                        records = self._records(action, openable, own_events, case_before)
+                        rows = _budgeted(records, self.counter, read_left)
+                        if update_tools and action["tool"] in ("open", "open_case"):
+                            opened.add(read_key)
+                        tool_result = compact(rows)
+                    except InvalidAction as exc:
+                        if not update_tools or action["tool"] not in ("open", "open_case"):
+                            raise
+                        # A bad read is charged and grants no new citations. The
+                        # remaining tool/output budget bounds the recovery loop.
+                        rows = []
+                        step["refused"] = str(exc)
+                        tool_result = compact({"rejected":str(exc),
+                            "note":"Use a different shown reference, open a known event ID without guessing offsets, "
+                                   "or commit with evidence already in the observation."})
                     if self.counter.count(tool_result) > read_left:
                         tool_result = ""
                     used["read_tokens"] += self.counter.count(tool_result)

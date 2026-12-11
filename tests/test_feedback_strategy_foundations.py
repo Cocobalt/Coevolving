@@ -132,6 +132,21 @@ class FeedbackStrategyTests(unittest.TestCase):
         self.assertEqual(self.store.db.execute("SELECT count(*) FROM memories WHERE active=1").fetchone()[0], 1)
         self.assertEqual([d["role"] for d in result["decisions"]], ["prepare", "refine"])
 
+    def test_frozen_read_returns_collected_calls_without_persisting_the_query(self):
+        chat = ScriptedChat([lambda messages, schema: commit(prepare=True)])
+        harness = MManager(self.store, chat, lambda messages, limit: Reply("ok", 1, 1, "stop"),
+                           self.counter, feedback_gate=False, collect_decisions=True)
+        result = harness.serve("held-out", [{"role": "user", "content": "Review this ticket."}],
+                               frozen=True, max_tokens=128)
+        sample, = result["decision_samples"]
+        self.assertEqual(sample["decision"], result["decisions"][0]["ref"])
+        self.assertEqual(sample["trace"], result["manager_trace"][0])
+        raw, = sample["manager_calls"]
+        self.assertTrue(raw["messages"] and raw["response_schema"])
+        self.assertEqual(json.loads(raw["output"])["action"]["tool"], "commit")
+        self.assertEqual(self.store.db.execute("SELECT count(*) FROM decision_samples").fetchone()[0], 0)
+        self.assertEqual(self.store.db.execute("SELECT count(*) FROM events").fetchone()[0], 0)
+
     def test_memory_first_read_exposes_revision_and_retirement(self):
         old = self.seed_memory()
         observed, feedback_ref = self.observation()

@@ -53,6 +53,10 @@ python code/mmanager/run_mmanager.py stream "${models[@]}" \
 
 ## 运行反馈策略协议
 
+当前开发协议为 `coevolution_feedback_provenance_v6`。终止 Update 分别决定本题的上下文与三个持久视图，能在原预算内纠正无效读取或任务条目的反馈来源遗漏。在线 Update 可以核对实际 Prepare 审核和省略的候选。对固定历史，系统只记录原回答及其反馈。
+
+诊断小样本时，MemoryBench 评测入口可以加 `--collect-decisions`。建库阶段的采样保存在各库的 SQLite `decision_samples` 表中；冻结首答的逐次调用位于对应答卷 JSON 的同名字段。带采样的输出放在分区目录下的 `decision_capture/`，可与既有普通评测缓存并存。
+
 在同一组模型端点上启用 `--policy-evolution`。每个请求正式回答一次，随后接收反馈。Update 优先检索旧任务版本。两类策略均可设为 `fixed` 或 `dynamic`，每个组合使用独立的工作目录。四组均可更新任务经验。服务流的 `delayed_feedback` 操作以请求 ID 和实际 `answer_ref` 绑定后来收到的反馈。
 
 ```bash
@@ -96,7 +100,7 @@ python -m evaluation.score_memorybench --group Short-Short \
   --predictions runs/memorybench/single/Short-Short/feedback/predict.json
 ```
 
-复现 12 月 12 日的 v4 四种策略设置时，沿用上面的模型、数据和裁判配置。每个组合都会单独建库，并在 SS、SL、LS 三组上生成和评分。
+下面的历史复现命令应在 12 月 12 日的 v4 代码快照运行（`git checkout dfe5121`）。沿用上面的模型、数据和裁判配置，每个组合单独建库，并在 SS、SL、LS 上生成和评分。[实验代码快照](https://github.com/Cocobalt/Coevolving/tree/dfe5121228e2aaa7439704be621826204b721c75)
 
 ```bash
 for memory in fixed dynamic; do

@@ -281,11 +281,32 @@ class ContinualTF:
                 # off-policy dialog has no such decision, even for the same text.
                 decision = self.store.resolve(envelope["reply_to"])
                 last = json.loads(decision["text"])
-                observed["delivery_decision"] = {
+                receipt = {
                     "decision_ref": decision["ref"],
+                    "status": last["status"],
                     "reads": [dict(tool=s["tool"], returned_refs=s.get("returned_refs", []))
                               for s in last.get("steps", []) if s.get("charged_calls")],
                     "lineage": last.get("delivery_lineage", [])}
+                if last["status"] == "noop":
+                    receipt["reason"] = last.get("reason")
+                elif "delivery_review" in last:
+                    # Preserve omitted candidates too. The exact delivered text is already in
+                    # the envelope. Judgments are the producing manager's declarations.
+                    reviews = []
+                    budget = min(self.limits.output, self.limits.read // 4)
+                    for review in last["delivery_review"]:
+                        item = review["item"]
+                        candidate = dict(sources=[item["ref"]] if "ref" in item else item["sources"],
+                                         representation="summary" if "text" in item else "reference",
+                                         source_support=item["source_support"]["verdict"],
+                                         current_use=item["current_use"]["verdict"],
+                                         omitted_for=review["omitted_for"])
+                        if self.store.counter.count(compact([*reviews, candidate])) > budget:
+                            break
+                        reviews.append(candidate)
+                    receipt["review_count"] = len(last["delivery_review"])
+                    receipt["candidate_reviews"] = reviews
+                observed["delivery_decision"] = receipt
                 if "context_policy" in self.manager.visible_policy_targets:
                     observed["prior_context_policies"] = last.get("policy_adopted", [])
             start = 0
@@ -339,6 +360,13 @@ class ContinualTF:
                 result["messages"] = json.loads(self.store.resolve(state["answers"][0]["context"])["text"])
                 result["manager_trace"] = [json.loads(self.store.resolve(d["ref"])["text"])
                                            for d in state["decisions"]]
+                if self.collect_decisions:
+                    # Frozen reads roll back the Prepare and its samples together.
+                    result["decision_samples"] = [
+                        json.loads(self.store.db.execute(
+                            "SELECT sample FROM decision_samples WHERE event_id=?",
+                            (int(d["ref"][1:]),)).fetchone()[0])
+                        for d in state["decisions"]]
                 return result
 
         configuration = ["live", original, max_tokens, feedback is not None]
@@ -417,6 +445,8 @@ class ContinualTF:
                 "SELECT id,role,body FROM events WHERE request=? AND kind='request' ORDER BY id", (key,))]
             ref = self.store.event(key, "user", "feedback", compact(body), reply_to=answer_ref)
             answer["feedback"] = dict(ref=ref, reply_to=answer_ref, arrival="delayed", **body)
+            if feedback.text:
+                report["dialog"].append({"role": "user", "content": feedback.text})
             state = dict(request=request, view=trace.get("selected", []), supplement="",
                          answers=answers, decisions=report["decisions"])
             # _refine reopens the exact delivered context by reference. A terminal update never
