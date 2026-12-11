@@ -2,6 +2,20 @@
 
 MManager 用共享的 Qwen3.5-4B 管理记忆与上下文，用冻结的 Qwen3.5-9B 作答。12 月 11 日新增了反馈策略协议。一个有版本的库同时保存任务经验、决定如何吸收新反馈的记忆策略、决定如何选材的上下文策略。Prepare 与 Update 加载各自所需的策略。对某次正式回答的反馈可以修订三个用途中的任意部分。[12 月 11 日四部分方法](docs/MManager_Feedback_Policy_Coevolution_20261211.md) · [12 月 8 日方法与 443 题结果](docs/MManager_Motivation_Method_20261208.md)
 
+## 12 月 12 日 MemoryBench 全量结果
+
+在九个按数据集独立建立的记忆库上，四组 MManager 各完成相同的 443 道冻结首答。下表是官方裁判给出的逐题均分，取值 0–1。总体按题数加权。
+
+| 记忆策略 / 上下文策略 | SS（150） | SL（143） | LS（150） | 总体（443） |
+| --- | ---: | ---: | ---: | ---: |
+| Vanilla（Qwen3.5-9B） | 0.7213 | 0.6074 | 0.4307 | 0.5861 |
+| 固定 / 固定 | 0.7107 | 0.5724 | 0.4327 | 0.5719 |
+| 固定 / 动态 | 0.7013 | 0.5811 | 0.4260 | 0.5693 |
+| 动态 / 固定 | 0.6887 | 0.5662 | 0.4140 | 0.5561 |
+| 动态 / 动态 | 0.6887 | 0.5785 | 0.4320 | 0.5662 |
+
+双动态组比 Vanilla 低 0.0199 分。这个设置在 1,770 条历史中未写入任务记忆或策略，却向 266/443 道题交付了历史材料。四组均未形成可供后续调用的策略版本。[完整报告、逐题成绩与读写统计](results/20261212/README.md)
+
 ## 阅读代码
 
 | 要回答的问题 | 入口 |
@@ -82,6 +96,27 @@ python -m evaluation.score_memorybench --group Short-Short \
   --predictions runs/memorybench/single/Short-Short/feedback/predict.json
 ```
 
+复现 12 月 12 日的 v4 四种策略设置时，沿用上面的模型、数据和裁判配置。每个组合都会单独建库，并在 SS、SL、LS 三组上生成和评分。
+
+```bash
+for memory in fixed dynamic; do
+  for context in fixed dynamic; do
+    for group in Short-Short Short-Long Long-Short; do
+      python -m evaluation.memorybench "${models[@]}" --group "$group" \
+        --bank-scope single --read-policy coevolution \
+        --memory-policy "$memory" --context-policy "$context" \
+        --model-revision 1211 --work-dir runs/memorybench || exit 1
+      arm_dir="runs/memorybench/single/$group/coevolution_explicit_views_v4/memory-${memory}_context-${context}"
+      python -m evaluation.score_memorybench --group "$group" \
+        --judge-code benchmarks/MemoryBench/judge --data-root benchmarks/MemoryBench/balanced \
+        --predictions "$arm_dir/coevolution/predict.json" || exit 1
+    done
+  done
+done
+```
+
+正式评分对同题、同答、相同评分设置复用有效评分（含 Vanilla）；上述命令在各自输出目录内复用评分。重新生成或重新判分可能产生数值差异。
+
 ## ServeLearnBench Banking
 
 Banking L1 包含 W0–W3 共 336 笔服务和 178 道留出题。每 12 笔服务后，管理器根据当时实际处置、公开回执及末尾得分更新同一业务库。各窗结束时冻结库，留出题由官方业务环境判定是否成功。入口对应 12 月 11 日双路检索、开放交付的设置。[Banking 协议与逐窗成绩](docs/MManager_Motivation_Method_20261208.md#banking-results)
@@ -93,7 +128,7 @@ python -m pip install -e benchmarks/ServeLearnBench
 python -m evaluation.banking "${models[@]}" --work-dir runs/banking
 ```
 
-## 已测范围
+## 12 月 10–11 日的历史对照
 
 4B＋9B 的四个 MemoryBench 配置在相同 443 题上的均分分别为混合库旧版 0.5602、混合库新版开放交付 0.5638、单库开放交付 0.5571、单库反馈审核 0.5855，同一 9B 的 Vanilla 为 0.5861。Banking L1 上旧版、新版和 Vanilla 分别成功 93、86、91 题。旧版在这里保留历史成绩，当前评测入口实现 12 月 11 日协议。详细表格给出 LL 的覆盖情况、每种配置的写入和交付频率、逐数据集分数以及开发消融。[全部配置与成绩](docs/MManager_Motivation_Method_20261208.md#configuration-scores) · [聚合结果](evaluation/reported_20261211.json)
 

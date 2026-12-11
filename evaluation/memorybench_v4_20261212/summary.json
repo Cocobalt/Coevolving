@@ -1,0 +1,567 @@
+{
+  "job": "20261211T151344695706Z-95c2538bb3f7",
+  "dataset_scope": "single",
+  "protocol": "coevolution_explicit_views_v4",
+  "judge": "deepseek-v4.1-flash-1017-B300-elastic",
+  "judge_commit": "29e1012f165e7e8bb42bc4c6d97a9f799db2011d",
+  "expected": 1772,
+  "valid": 1772,
+  "vanilla": {
+    "Short-Short": 0.7213333333333334,
+    "Short-Long": 0.6073593073593073,
+    "Long-Short": 0.43066666666666664,
+    "overall": 0.5861227561001827
+  },
+  "unique_answer_scores": 1600,
+  "origins": {
+    "v4_panel_same_answer": 2,
+    "vanilla_same_answer": 14,
+    "new_official": 1584
+  },
+  "arms": {
+    "fixed_fixed": {
+      "overall": {
+        "n": 443,
+        "mean": 0.571890787917876,
+        "vanilla": 0.5861227561001827,
+        "improved": 85,
+        "declined": 118,
+        "tied": 240,
+        "nonempty": 263,
+        "unchanged_answers": 8
+      },
+      "groups": {
+        "Short-Short": {
+          "n": 150,
+          "mean": 0.7106666666666667,
+          "vanilla": 0.7213333333333334,
+          "improved": 21,
+          "declined": 37,
+          "tied": 92,
+          "nonempty": 69,
+          "unchanged_answers": 4
+        },
+        "Short-Long": {
+          "n": 143,
+          "mean": 0.5723609723609724,
+          "vanilla": 0.6073593073593073,
+          "improved": 25,
+          "declined": 46,
+          "tied": 72,
+          "nonempty": 89,
+          "unchanged_answers": 0
+        },
+        "Long-Short": {
+          "n": 150,
+          "mean": 0.4326666666666667,
+          "vanilla": 0.43066666666666664,
+          "improved": 39,
+          "declined": 35,
+          "tied": 76,
+          "nonempty": 105,
+          "unchanged_answers": 4
+        }
+      },
+      "datasets": {
+        "LexEval-QA": {
+          "n": 50,
+          "mean": 0.622,
+          "vanilla": 0.608,
+          "improved": 11,
+          "declined": 19,
+          "tied": 20,
+          "nonempty": 36,
+          "unchanged_answers": 0
+        },
+        "JRE-L": {
+          "n": 50,
+          "mean": 0.662,
+          "vanilla": 0.672,
+          "improved": 9,
+          "declined": 14,
+          "tied": 27,
+          "nonempty": 30,
+          "unchanged_answers": 1
+        },
+        "NFCats": {
+          "n": 50,
+          "mean": 0.848,
+          "vanilla": 0.884,
+          "improved": 1,
+          "declined": 4,
+          "tied": 45,
+          "nonempty": 3,
+          "unchanged_answers": 3
+        },
+        "JuDGE": {
+          "n": 50,
+          "mean": 0.402,
+          "vanilla": 0.42,
+          "improved": 5,
+          "declined": 9,
+          "tied": 36,
+          "nonempty": 45,
+          "unchanged_answers": 0
+        },
+        "HelloBench-Academic&Knowledge-QA": {
+          "n": 43,
+          "mean": 0.7220376522702104,
+          "vanilla": 0.743078626799557,
+          "improved": 15,
+          "declined": 18,
+          "tied": 10,
+          "nonempty": 19,
+          "unchanged_answers": 0
+        },
+        "WritingPrompts": {
+          "n": 50,
+          "mean": 0.614,
+          "vanilla": 0.6779999999999999,
+          "improved": 5,
+          "declined": 19,
+          "tied": 26,
+          "nonempty": 25,
+          "unchanged_answers": 0
+        },
+        "LexEval-Summarization": {
+          "n": 50,
+          "mean": 0.65,
+          "vanilla": 0.6579999999999999,
+          "improved": 10,
+          "declined": 11,
+          "tied": 29,
+          "nonempty": 25,
+          "unchanged_answers": 2
+        },
+        "IdeaBench": {
+          "n": 50,
+          "mean": 0.39399999999999996,
+          "vanilla": 0.406,
+          "improved": 14,
+          "declined": 12,
+          "tied": 24,
+          "nonempty": 43,
+          "unchanged_answers": 0
+        },
+        "LimitGen-Syn": {
+          "n": 50,
+          "mean": 0.254,
+          "vanilla": 0.228,
+          "improved": 15,
+          "declined": 12,
+          "tied": 23,
+          "nonempty": 37,
+          "unchanged_answers": 2
+        }
+      }
+    },
+    "fixed_dynamic": {
+      "overall": {
+        "n": 443,
+        "mean": 0.5693002257336343,
+        "vanilla": 0.5861227561001827,
+        "improved": 88,
+        "declined": 142,
+        "tied": 213,
+        "nonempty": 264,
+        "unchanged_answers": 7
+      },
+      "groups": {
+        "Short-Short": {
+          "n": 150,
+          "mean": 0.7013333333333334,
+          "vanilla": 0.7213333333333334,
+          "improved": 21,
+          "declined": 47,
+          "tied": 82,
+          "nonempty": 73,
+          "unchanged_answers": 3
+        },
+        "Short-Long": {
+          "n": 143,
+          "mean": 0.5811188811188811,
+          "vanilla": 0.6073593073593073,
+          "improved": 28,
+          "declined": 47,
+          "tied": 68,
+          "nonempty": 84,
+          "unchanged_answers": 1
+        },
+        "Long-Short": {
+          "n": 150,
+          "mean": 0.426,
+          "vanilla": 0.43066666666666664,
+          "improved": 39,
+          "declined": 48,
+          "tied": 63,
+          "nonempty": 107,
+          "unchanged_answers": 3
+        }
+      },
+      "datasets": {
+        "LexEval-QA": {
+          "n": 50,
+          "mean": 0.6,
+          "vanilla": 0.608,
+          "improved": 11,
+          "declined": 22,
+          "tied": 17,
+          "nonempty": 40,
+          "unchanged_answers": 0
+        },
+        "JRE-L": {
+          "n": 50,
+          "mean": 0.648,
+          "vanilla": 0.672,
+          "improved": 8,
+          "declined": 20,
+          "tied": 22,
+          "nonempty": 30,
+          "unchanged_answers": 1
+        },
+        "NFCats": {
+          "n": 50,
+          "mean": 0.856,
+          "vanilla": 0.884,
+          "improved": 2,
+          "declined": 5,
+          "tied": 43,
+          "nonempty": 3,
+          "unchanged_answers": 2
+        },
+        "JuDGE": {
+          "n": 50,
+          "mean": 0.39399999999999996,
+          "vanilla": 0.42,
+          "improved": 5,
+          "declined": 11,
+          "tied": 34,
+          "nonempty": 42,
+          "unchanged_answers": 0
+        },
+        "HelloBench-Academic&Knowledge-QA": {
+          "n": 43,
+          "mean": 0.7441860465116279,
+          "vanilla": 0.743078626799557,
+          "improved": 14,
+          "declined": 14,
+          "tied": 15,
+          "nonempty": 22,
+          "unchanged_answers": 0
+        },
+        "WritingPrompts": {
+          "n": 50,
+          "mean": 0.628,
+          "vanilla": 0.6779999999999999,
+          "improved": 9,
+          "declined": 22,
+          "tied": 19,
+          "nonempty": 20,
+          "unchanged_answers": 1
+        },
+        "LexEval-Summarization": {
+          "n": 50,
+          "mean": 0.618,
+          "vanilla": 0.6579999999999999,
+          "improved": 8,
+          "declined": 18,
+          "tied": 24,
+          "nonempty": 27,
+          "unchanged_answers": 2
+        },
+        "IdeaBench": {
+          "n": 50,
+          "mean": 0.36200000000000004,
+          "vanilla": 0.406,
+          "improved": 13,
+          "declined": 23,
+          "tied": 14,
+          "nonempty": 41,
+          "unchanged_answers": 0
+        },
+        "LimitGen-Syn": {
+          "n": 50,
+          "mean": 0.298,
+          "vanilla": 0.228,
+          "improved": 18,
+          "declined": 7,
+          "tied": 25,
+          "nonempty": 39,
+          "unchanged_answers": 1
+        }
+      }
+    },
+    "dynamic_fixed": {
+      "overall": {
+        "n": 443,
+        "mean": 0.5561297430936257,
+        "vanilla": 0.5861227561001827,
+        "improved": 79,
+        "declined": 139,
+        "tied": 225,
+        "nonempty": 254,
+        "unchanged_answers": 6
+      },
+      "groups": {
+        "Short-Short": {
+          "n": 150,
+          "mean": 0.6886666666666666,
+          "vanilla": 0.7213333333333334,
+          "improved": 18,
+          "declined": 39,
+          "tied": 93,
+          "nonempty": 65,
+          "unchanged_answers": 3
+        },
+        "Short-Long": {
+          "n": 143,
+          "mean": 0.5661921411921412,
+          "vanilla": 0.6073593073593073,
+          "improved": 24,
+          "declined": 46,
+          "tied": 73,
+          "nonempty": 83,
+          "unchanged_answers": 1
+        },
+        "Long-Short": {
+          "n": 150,
+          "mean": 0.41400000000000003,
+          "vanilla": 0.43066666666666664,
+          "improved": 37,
+          "declined": 54,
+          "tied": 59,
+          "nonempty": 106,
+          "unchanged_answers": 2
+        }
+      },
+      "datasets": {
+        "LexEval-QA": {
+          "n": 50,
+          "mean": 0.57,
+          "vanilla": 0.608,
+          "improved": 9,
+          "declined": 20,
+          "tied": 21,
+          "nonempty": 37,
+          "unchanged_answers": 0
+        },
+        "JRE-L": {
+          "n": 50,
+          "mean": 0.6639999999999999,
+          "vanilla": 0.672,
+          "improved": 7,
+          "declined": 11,
+          "tied": 32,
+          "nonempty": 23,
+          "unchanged_answers": 0
+        },
+        "NFCats": {
+          "n": 50,
+          "mean": 0.8320000000000001,
+          "vanilla": 0.884,
+          "improved": 2,
+          "declined": 8,
+          "tied": 40,
+          "nonempty": 5,
+          "unchanged_answers": 3
+        },
+        "JuDGE": {
+          "n": 50,
+          "mean": 0.396,
+          "vanilla": 0.42,
+          "improved": 3,
+          "declined": 9,
+          "tied": 38,
+          "nonempty": 41,
+          "unchanged_answers": 0
+        },
+        "HelloBench-Academic&Knowledge-QA": {
+          "n": 43,
+          "mean": 0.7457087486157253,
+          "vanilla": 0.743078626799557,
+          "improved": 14,
+          "declined": 18,
+          "tied": 11,
+          "nonempty": 17,
+          "unchanged_answers": 0
+        },
+        "WritingPrompts": {
+          "n": 50,
+          "mean": 0.5820000000000001,
+          "vanilla": 0.6779999999999999,
+          "improved": 7,
+          "declined": 19,
+          "tied": 24,
+          "nonempty": 25,
+          "unchanged_answers": 1
+        },
+        "LexEval-Summarization": {
+          "n": 50,
+          "mean": 0.61,
+          "vanilla": 0.6579999999999999,
+          "improved": 8,
+          "declined": 20,
+          "tied": 22,
+          "nonempty": 26,
+          "unchanged_answers": 2
+        },
+        "IdeaBench": {
+          "n": 50,
+          "mean": 0.386,
+          "vanilla": 0.406,
+          "improved": 16,
+          "declined": 19,
+          "tied": 15,
+          "nonempty": 42,
+          "unchanged_answers": 0
+        },
+        "LimitGen-Syn": {
+          "n": 50,
+          "mean": 0.24600000000000002,
+          "vanilla": 0.228,
+          "improved": 13,
+          "declined": 15,
+          "tied": 22,
+          "nonempty": 38,
+          "unchanged_answers": 0
+        }
+      }
+    },
+    "dynamic_dynamic": {
+      "overall": {
+        "n": 443,
+        "mean": 0.5662071374825325,
+        "vanilla": 0.5861227561001827,
+        "improved": 85,
+        "declined": 137,
+        "tied": 221,
+        "nonempty": 266,
+        "unchanged_answers": 7
+      },
+      "groups": {
+        "Short-Short": {
+          "n": 150,
+          "mean": 0.6886666666666666,
+          "vanilla": 0.7213333333333334,
+          "improved": 23,
+          "declined": 44,
+          "tied": 83,
+          "nonempty": 75,
+          "unchanged_answers": 4
+        },
+        "Short-Long": {
+          "n": 143,
+          "mean": 0.5785298035298035,
+          "vanilla": 0.6073593073593073,
+          "improved": 23,
+          "declined": 47,
+          "tied": 73,
+          "nonempty": 84,
+          "unchanged_answers": 1
+        },
+        "Long-Short": {
+          "n": 150,
+          "mean": 0.432,
+          "vanilla": 0.43066666666666664,
+          "improved": 39,
+          "declined": 46,
+          "tied": 65,
+          "nonempty": 107,
+          "unchanged_answers": 2
+        }
+      },
+      "datasets": {
+        "LexEval-QA": {
+          "n": 50,
+          "mean": 0.58,
+          "vanilla": 0.608,
+          "improved": 15,
+          "declined": 19,
+          "tied": 16,
+          "nonempty": 37,
+          "unchanged_answers": 0
+        },
+        "JRE-L": {
+          "n": 50,
+          "mean": 0.6459999999999999,
+          "vanilla": 0.672,
+          "improved": 6,
+          "declined": 18,
+          "tied": 26,
+          "nonempty": 34,
+          "unchanged_answers": 0
+        },
+        "NFCats": {
+          "n": 50,
+          "mean": 0.84,
+          "vanilla": 0.884,
+          "improved": 2,
+          "declined": 7,
+          "tied": 41,
+          "nonempty": 4,
+          "unchanged_answers": 4
+        },
+        "JuDGE": {
+          "n": 50,
+          "mean": 0.38800000000000007,
+          "vanilla": 0.42,
+          "improved": 2,
+          "declined": 8,
+          "tied": 40,
+          "nonempty": 44,
+          "unchanged_answers": 0
+        },
+        "HelloBench-Academic&Knowledge-QA": {
+          "n": 43,
+          "mean": 0.7565060908084164,
+          "vanilla": 0.743078626799557,
+          "improved": 14,
+          "declined": 17,
+          "tied": 12,
+          "nonempty": 21,
+          "unchanged_answers": 0
+        },
+        "WritingPrompts": {
+          "n": 50,
+          "mean": 0.616,
+          "vanilla": 0.6779999999999999,
+          "improved": 7,
+          "declined": 22,
+          "tied": 21,
+          "nonempty": 19,
+          "unchanged_answers": 1
+        },
+        "LexEval-Summarization": {
+          "n": 50,
+          "mean": 0.62,
+          "vanilla": 0.6579999999999999,
+          "improved": 10,
+          "declined": 19,
+          "tied": 21,
+          "nonempty": 26,
+          "unchanged_answers": 1
+        },
+        "IdeaBench": {
+          "n": 50,
+          "mean": 0.384,
+          "vanilla": 0.406,
+          "improved": 13,
+          "declined": 17,
+          "tied": 20,
+          "nonempty": 42,
+          "unchanged_answers": 0
+        },
+        "LimitGen-Syn": {
+          "n": 50,
+          "mean": 0.292,
+          "vanilla": 0.228,
+          "improved": 16,
+          "declined": 10,
+          "tied": 24,
+          "nonempty": 39,
+          "unchanged_answers": 1
+        }
+      }
+    }
+  }
+}
