@@ -1,6 +1,19 @@
 # Coevolving
 
-MManager 用共享的 Qwen3.5-4B 管理记忆与上下文，用冻结的 Qwen3.5-9B 作答。12 月 11 日新增了反馈策略协议。一个有版本的库同时保存任务经验、决定如何吸收新反馈的记忆策略、决定如何选材的上下文策略。Prepare 与 Update 加载各自所需的策略。对某次正式回答的反馈可以修订三个用途中的任意部分。[12 月 11 日四部分方法](docs/MManager_Feedback_Policy_Coevolution_20261211.md) · [12 月 8 日方法与 443 题结果](docs/MManager_Motivation_Method_20261208.md)
+MManager 用共享的 Qwen3.5-4B 管理记忆与上下文，用冻结的 Qwen3.5-9B 作答。每个独立库用三个用途区分任务经验、记忆策略和上下文策略。三类记录都能在收到反馈的 Update 阶段修改。后续 Update 可用记忆策略决定如何写入，后续 Prepare 可用上下文策略选择和表达材料。
+
+## 12 月 14 日基础框架和双裁判结果
+
+[完整方法与流程图](docs/MManager_Base_Harness_Method_20261214.md) · [为什么两类策略没有更新](docs/MManager_Base_Harness_Method_20261214.md#policy-audit) · [四组分区、九个数据集、配对区间与成本](results/20261214/README.md) · [逐题成绩和复核代码](evaluation/memorybench_base_20261214/)
+
+在 MemoryBench 的同一批 443 道开发题上，每种方法每题只回答一次。两位裁判分别对全部 1,772 份答卷评分。下表是各方法的逐题均分，范围为 0–1。
+
+| 裁判 | Vanilla | 反馈案例 RAG | MManager v6 | MManager 基础 TF |
+| --- | ---: | ---: | ---: | ---: |
+| Qwen3.5-27B | 0.5937 | 0.5884 | 0.5576 | 0.6014 |
+| DeepSeek V4.1 Flash | 0.5790 | 0.5780 | 0.5550 | 0.5820 |
+
+基础 TF 在两位裁判下均优于 v6。相对 Vanilla，两组均分差的 95% 配对区间都跨过零。基础 TF 在 1,770 条历史中有 1,205 条触发持久修改。4B 提出的 2,233 条可解析变化全部属于任务经验。386 题读到完整的任务版本，送审材料中没有引用任务版本的项目，11 题通过原始材料或其摘要获得补充。现有结果没有证实管理策略自我改进。
 
 ## 12 月 12 日 MemoryBench 全量结果
 
@@ -21,7 +34,8 @@ MManager 用共享的 Qwen3.5-4B 管理记忆与上下文，用冻结的 Qwen3.5
 | 要回答的问题 | 入口 |
 | --- | --- |
 | 一次请求、回答、反馈、重答和冻结首答如何衔接？ | [运行时与 9B 输入](code/mmanager/continual_harness/runtime.py) |
-| 4B 用什么提示、检索工具和动作修改记忆？ | [Prepare / Refine 策略](code/mmanager/continual_harness/policy_1208.py) |
+| 4B 怎样提炼反馈、匹配旧版本并提交局部编辑？ | [基础流程与共享预算](code/mmanager/continual_harness/base_harness.py) · [Update](code/mmanager/continual_harness/base_update.py) |
+| 两路检索、一次补读和材料审核如何执行？ | [基础 TF 与案例 RAG 共用的 Prepare](code/mmanager/continual_harness/base_prepare.py) · [v6 工具循环](code/mmanager/continual_harness/policy_1208.py) |
 | 策略怎样读取、采用、关联反馈和修订？ | [三种用途与四臂冻结](code/mmanager/continual_harness/coevolution.py) · [新对象对照](code/mmanager/run_policy_transfer.py) |
 | 怎样确认过去的用户反馈支持这条记忆，并且它适用于当前题？ | [反馈审核](code/mmanager/continual_harness/feedback_gate.py) |
 | 来源、版本、容量、FTS5 与向量检索如何实现？ | [SQLite 存储与检索](code/mmanager/continual_harness/storage.py) |
@@ -51,9 +65,31 @@ python code/mmanager/run_mmanager.py stream "${models[@]}" \
 
 示例先摄入一段包含真实角色顺序的虚构更正，再对一个新对象做冻结首答。终端输出包含实际交付材料和回答。每次独立服务流使用自己的工作目录。有鉴权的部署从环境变量 `MMANAGER_API_KEY` 读取凭据。服务入口默认为双路检索、独立引用消息和反馈审核。使用 `--no-feedback-gate` 开放交付。[示例输入](examples/feedback.jsonl) · [完整命令行](code/mmanager/run_continual_tf.py)
 
-## 运行反馈策略协议
+## 运行 12 月 14 日基础框架
 
-当前开发协议为 `coevolution_feedback_provenance_v6`。终止 Update 分别决定本题的上下文与三个持久视图，能在原预算内纠正无效读取或任务条目的反馈来源遗漏。在线 Update 可以核对实际 Prepare 审核和省略的候选。对固定历史，系统只记录原回答及其反馈。
+用上面的 `models` 设置运行 `feedback_case_base_v1`。基础 TF 会更新持久经验，案例 RAG 只归档历史。两者共用案例检索和上下文编译。只有服务流具备可信的单一用户身份时才可加 `--trusted-user-scope`，本轮 MemoryBench 关闭该选项。
+
+```bash
+python code/mmanager/run_mmanager.py stream "${models[@]}" --base-harness base_tf \
+  --work-dir runs/base-example --input examples/feedback.jsonl
+```
+
+完成下文的 MemoryBench 数据准备后，按以下命令生成两个配置的冻结首答。已有逐题分数可直接用最后一行复算，无需模型服务。
+
+```bash
+for policy in case_rag base_tf; do
+  for group in Short-Short Short-Long Long-Short; do
+    python -m evaluation.memorybench "${models[@]}" --group "$group" \
+      --bank-scope single --read-policy "$policy" --model-revision 1211 \
+      --work-dir runs/memorybench || exit 1
+  done
+done
+python evaluation/memorybench_base_20261214/summarize.py
+```
+
+## 运行 v6 反馈策略协议
+
+v6 的协议为 `coevolution_feedback_provenance_v6`。终止 Update 分别决定本题的上下文与三个持久视图，能在原预算内纠正无效读取或任务条目的反馈来源遗漏。在线 Update 可以核对实际 Prepare 审核和省略的候选。对固定历史，系统只记录原回答及其反馈。[12 月 11 日四部分方法](docs/MManager_Feedback_Policy_Coevolution_20261211.md) · [12 月 8 日方法与 443 题结果](docs/MManager_Motivation_Method_20261208.md)
 
 诊断小样本时，MemoryBench 评测入口可以加 `--collect-decisions`。建库阶段的采样保存在各库的 SQLite `decision_samples` 表中；冻结首答的逐次调用位于对应答卷 JSON 的同名字段。带采样的输出放在分区目录下的 `decision_capture/`，可与既有普通评测缓存并存。
 
