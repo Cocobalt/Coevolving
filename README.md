@@ -2,6 +2,12 @@
 
 MManager 用共享的 Qwen3.5-4B 管理记忆与上下文，用冻结的 Qwen3.5-9B 作答。每个独立库用三个用途区分任务经验、记忆策略和上下文策略。三类记录都能在收到反馈的 Update 阶段修改。后续 Update 可用记忆策略决定如何写入，后续 Prepare 可用上下文策略选择和表达材料。
 
+## 12 月 14 日离线与在线联合诊断
+
+**[从分析稿开始阅读](docs/MManager_Offline_Online_Diagnosis_20261214.md)** · [在线逐轮结果与图](results/20261214/README.md#online) · [9,009 份评分与复算入口](evaluation/memorybench_online_20261214/) · [实际选材对照代码](evaluation/memorybench_online_20261214/replay.py)
+
+离线 443 题全部能在在线 819 题中按原始请求匹配。共同的 443 题中，414 题的 Actor 输入从第 0 轮到第 10 轮从未改变。另有 101 道依赖语料的问答，主实验均分从 0.4178 降至 0.3198。在这 101 题的独立贪心回放中，固定计划和候选后，同一 4B 改成只选原文编号，均分从 0.3891 升至 0.4881。该对照检验原文选择，尚不能证明持久经验迁移。
+
 ## 12 月 14 日基础框架和双裁判结果
 
 [完整方法与流程图](docs/MManager_Base_Harness_Method_20261214.md) · [为什么两类策略没有更新](docs/MManager_Base_Harness_Method_20261214.md#policy-audit) · [四组分区、九个数据集、配对区间与成本](results/20261214/README.md) · [逐题成绩和复核代码](evaluation/memorybench_base_20261214/)

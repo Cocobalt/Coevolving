@@ -1,0 +1,36 @@
+{
+  "run": "mmanager_online_20261214/slb/banking_l1",
+  "stats": {
+    "test_with_supplement": 36,
+    "test_noop": 40,
+    "feedback_cases": 336,
+    "updates": {
+      "edited": 173,
+      "no_supported_change": 128,
+      "failed": 13,
+      "keep": 22
+    },
+    "active": {
+      "task": 1
+    },
+    "revisions": 172,
+    "test_writes": 0,
+    "verified_cutoffs": 514
+  },
+  "vs_historical_vanilla": {
+    "n": 178,
+    "current": 87,
+    "reference": 91,
+    "wins": 4,
+    "losses": 8,
+    "delta_pp": -2.247191011235955
+  },
+  "revision": {
+    "edits": 173,
+    "with_related_read": 172,
+    "on_negative": 114,
+    "with_prior_sources": 172,
+    "immediate_family_switch": 144,
+    "final_evidence_refs": 259
+  }
+}

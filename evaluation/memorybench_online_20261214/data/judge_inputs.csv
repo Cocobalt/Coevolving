@@ -1,0 +1,7 @@
+dataset,step,n,system,user
+JuDGE,0,50,0,50
+LimitGen-Syn,0,50,0,50
+JuDGE,1,50,0,50
+LimitGen-Syn,1,50,0,50
+JuDGE,10,50,0,50
+LimitGen-Syn,10,50,0,50

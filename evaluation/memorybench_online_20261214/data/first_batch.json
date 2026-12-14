@@ -1,0 +1,114 @@
+{
+  "jobs": {
+    "feedback": "20261214T094145420437Z-0b50bf62cf8e",
+    "context": "20261214T093959930037Z-89b9c36c3204",
+    "readback": "20261214T094236750279Z-ceb7c36044fb",
+    "version_audit": "20261214T100502842489Z-241b92c24f39"
+  },
+  "generic_retry": {
+    "feedback": 32,
+    "edited": 29
+  },
+  "readback": {
+    "all_related_cited": 57,
+    "multi_options": 193,
+    "multi_options_first": 176,
+    "questions": 819,
+    "candidate_questions": 818,
+    "candidate_refs": 10772,
+    "read_questions": 816,
+    "read_refs": 5539,
+    "delivered_questions": 0,
+    "delivered_refs": 0,
+    "reverse_exclusive_questions": 537,
+    "reverse_exclusive_refs": 2592,
+    "cross_reverse_only_questions": 515,
+    "cross_reverse_only_refs": 2385,
+    "cross_reverse_read_questions": 234,
+    "cross_reverse_read_refs": 339,
+    "risky_read_questions": 807,
+    "risky_read_refs": 2943,
+    "many_read_questions": 725,
+    "many_read_refs": 1164
+  },
+  "loss_classification": {
+    "absent": {
+      "n": 9,
+      "sum_delta": -2.3,
+      "win": 1,
+      "loss": 4,
+      "same_query": 1,
+      "same_prompt": 0,
+      "same_answer": 0
+    },
+    "candidate_unread": {
+      "n": 1,
+      "sum_delta": 1.0,
+      "win": 1,
+      "loss": 0,
+      "same_query": 1,
+      "same_prompt": 0,
+      "same_answer": 0
+    },
+    "read_exact": {
+      "n": 3,
+      "sum_delta": -1.8,
+      "win": 0,
+      "loss": 2,
+      "same_query": 3,
+      "same_prompt": 0,
+      "same_answer": 0
+    },
+    "read_partial": {
+      "n": 1,
+      "sum_delta": -1.0,
+      "win": 0,
+      "loss": 1,
+      "same_query": 1,
+      "same_prompt": 0,
+      "same_answer": 0
+    }
+  },
+  "original_compiler": {
+    "aligned": 101,
+    "replay_same": 76,
+    "n": 101,
+    "failed": 1
+  },
+  "reversal": {
+    "verified": 24,
+    "job": "20261214T101117931184Z-488bc924a5d9"
+  },
+  "subsets": {
+    "bank_sufficient": {
+      "n": 3,
+      "delta": -0.5,
+      "wins": 0,
+      "losses": 1
+    },
+    "either_sufficient": {
+      "n": 2,
+      "delta": 0.0,
+      "wins": 1,
+      "losses": 1
+    },
+    "only_together": {
+      "n": 3,
+      "delta": -1.0,
+      "wins": 0,
+      "losses": 1
+    },
+    "query_sufficient": {
+      "n": 1,
+      "delta": -0.8,
+      "wins": 0,
+      "losses": 1
+    },
+    "still_candidate": {
+      "n": 5,
+      "delta": -1.8,
+      "wins": 1,
+      "losses": 3
+    }
+  }
+}

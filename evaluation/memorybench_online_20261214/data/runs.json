@@ -1,0 +1,69 @@
+{
+  "export": "20261214T100615456095Z-fdd10319758f",
+  "generation": {
+    "Legal/0": "20261214T052537159316Z-c5ee96c3b523",
+    "Legal/1": "20261214T051611297048Z-7181d7e04315",
+    "Legal/2": "20261214T051611297048Z-7181d7e04315",
+    "Legal/3": "20261214T051611297048Z-7181d7e04315",
+    "Legal/4": "20261214T051611297048Z-7181d7e04315",
+    "Legal/5": "20261214T051611297048Z-7181d7e04315",
+    "Legal/6": "20261214T051611297048Z-7181d7e04315",
+    "Legal/7": "20261214T051611297048Z-7181d7e04315",
+    "Legal/8": "20261214T051611297048Z-7181d7e04315",
+    "Legal/9": "20261214T051611297048Z-7181d7e04315",
+    "Legal/10": "20261214T051611297048Z-7181d7e04315",
+    "Academic&Knowledge/0": "20261214T052537413393Z-c1fbe8e67bb1",
+    "Academic&Knowledge/1": "20261214T051619718673Z-c7ef1c72a180",
+    "Academic&Knowledge/2": "20261214T051619718673Z-c7ef1c72a180",
+    "Academic&Knowledge/3": "20261214T051619718673Z-c7ef1c72a180",
+    "Academic&Knowledge/4": "20261214T051619718673Z-c7ef1c72a180",
+    "Academic&Knowledge/5": "20261214T051619718673Z-c7ef1c72a180",
+    "Academic&Knowledge/6": "20261214T051619718673Z-c7ef1c72a180",
+    "Academic&Knowledge/7": "20261214T051619718673Z-c7ef1c72a180",
+    "Academic&Knowledge/8": "20261214T051619718673Z-c7ef1c72a180",
+    "Academic&Knowledge/9": "20261214T051619718673Z-c7ef1c72a180",
+    "Academic&Knowledge/10": "20261214T051619718673Z-c7ef1c72a180",
+    "Open-Domain/0": "20261214T052537736800Z-5098f1f48760",
+    "Open-Domain/1": "20261214T051626091993Z-bf039de13a7d",
+    "Open-Domain/2": "20261214T051626091993Z-bf039de13a7d",
+    "Open-Domain/3": "20261214T051626091993Z-bf039de13a7d",
+    "Open-Domain/4": "20261214T051626091993Z-bf039de13a7d",
+    "Open-Domain/5": "20261214T051626091993Z-bf039de13a7d",
+    "Open-Domain/6": "20261214T051626091993Z-bf039de13a7d",
+    "Open-Domain/7": "20261214T051626091993Z-bf039de13a7d",
+    "Open-Domain/8": "20261214T051626091993Z-bf039de13a7d",
+    "Open-Domain/9": "20261214T051626091993Z-bf039de13a7d",
+    "Open-Domain/10": "20261214T051626091993Z-bf039de13a7d"
+  },
+  "order": "20261214T094618660295Z-cf695f210815",
+  "probe": {
+    "job": "20261214T094903834399Z-ce7236e7d248",
+    "inference": [
+      "20261214T094035446147Z-9fb298187422",
+      "20261214T094408811389Z-abeadf7e6abf",
+      "20261214T094432454992Z-f09bc51e0997",
+      "20261214T094556271221Z-bf35b0569a06"
+    ],
+    "judge": "20261214T094705264028Z-e88ac4683a9d"
+  },
+  "simple": {
+    "job": "20261214T095316674240Z-dba190e6a86c",
+    "inference": [
+      "20261214T095116343037Z-8b292b281ad9"
+    ],
+    "gradejob": "20261214T095157901849Z-ebd6157a00d0"
+  },
+  "cross": {
+    "job": "20261214T095558877242Z-d1fa30852fd9",
+    "generator": [
+      "20261214T095454261056Z-ffb48d81e5ce"
+    ],
+    "judge": "20261214T095527127545Z-7f4d55a7311c"
+  },
+  "judge_model": "deepseek-v4.1-flash-1017-B300-elastic",
+  "judge_branch": "29e1012f165e7e8bb42bc4c6d97a9f799db2011d",
+  "generation_commit": "e9db01d1f782c9f0dbeada0c10f89577145ea355",
+  "main_grading": "20261214T052734657078Z-5db362f31060",
+  "prompt_check": "20261214T094330232414Z-4eeb30b8ac5a",
+  "offline_request_match_checked": true
+}

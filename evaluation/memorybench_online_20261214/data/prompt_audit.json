@@ -1,0 +1,76 @@
+{
+  "JuDGE": {
+    "vanilla": {
+      "n": 50,
+      "system": 0,
+      "user": 50
+    },
+    "case_rag": {
+      "n": 50,
+      "system": 0,
+      "user": 50
+    },
+    "v6": {
+      "n": 50,
+      "system": 0,
+      "user": 50
+    },
+    "base_tf": {
+      "n": 50,
+      "system": 0,
+      "user": 50
+    },
+    "step_00": {
+      "n": 50,
+      "system": 0,
+      "user": 50
+    },
+    "step_01": {
+      "n": 50,
+      "system": 0,
+      "user": 50
+    },
+    "step_10": {
+      "n": 50,
+      "system": 0,
+      "user": 50
+    }
+  },
+  "LimitGen-Syn": {
+    "vanilla": {
+      "n": 50,
+      "system": 0,
+      "user": 50
+    },
+    "case_rag": {
+      "n": 50,
+      "system": 0,
+      "user": 50
+    },
+    "v6": {
+      "n": 50,
+      "system": 0,
+      "user": 50
+    },
+    "base_tf": {
+      "n": 50,
+      "system": 0,
+      "user": 50
+    },
+    "step_00": {
+      "n": 50,
+      "system": 0,
+      "user": 50
+    },
+    "step_01": {
+      "n": 50,
+      "system": 0,
+      "user": 50
+    },
+    "step_10": {
+      "n": 50,
+      "system": 0,
+      "user": 50
+    }
+  }
+}
