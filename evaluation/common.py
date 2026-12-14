@@ -14,6 +14,7 @@ from coevolving_memory.model import TokenCounter
 from continual_harness import Limits, MManager, Store
 from continual_harness.clients import Endpoints
 from continual_harness.coevolution import PROTOCOL as EVOLUTION_PROTOCOL
+from continual_harness.base_harness import MODES as BASE_MODES, PROTOCOL as BASE_PROTOCOL
 from continual_harness.policy import CURRENT_POLICY
 from continual_harness.storage import compact
 
@@ -54,7 +55,8 @@ def save(path, data):
 def index_history(harness):
     with harness.store.transaction():
         for target in ("source", "memory"):
-            harness.store.index_vectors(target, primary_evidence=True)
+            harness.store.index_vectors(target, primary_evidence=True,
+                                        public_only=bool(harness.manager.base_harness) and target == "source")
 
 
 class Harness:
@@ -64,15 +66,19 @@ class Harness:
         self.actor_counter = TokenCounter(args.actor_tokenizer)
         self.collect_decisions = getattr(args, "collect_decisions", False)
         self.policy_options = {}
+        protocol = EVOLUTION_PROTOCOL
         if getattr(args, "read_policy", None) == "coevolution":
             self.policy_options = dict(policy_evolution=True, memory_policy=args.memory_policy,
                                        context_policy=args.context_policy)
+        elif getattr(args, "read_policy", None) in BASE_MODES:
+            self.policy_options = dict(base_harness=args.read_policy)
+            protocol = BASE_PROTOCOL
         self.limits = Limits(answers=1) if self.policy_options else Limits()
         self.identity = dict(policy=CURRENT_POLICY, manager=args.manager_model, actor=args.actor_model,
                              embedding=args.embedding_model, revision=args.model_revision, limits=asdict(self.limits),
                              actor_decode=ACTOR_DECODE, stream=stream)
         if self.policy_options:
-            self.identity["management"] = dict(protocol=EVOLUTION_PROTOCOL, **self.policy_options)
+            self.identity["management"] = dict(protocol=protocol, **self.policy_options)
         settings = directory / "settings.json"
         if settings.exists() and load(settings) != self.identity:
             raise ValueError(f"Output contains a different model or stream: {directory}")

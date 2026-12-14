@@ -47,7 +47,8 @@ def shared_log(harness, dataset_name, row, *, key=None):
         roles = [m["role"] for m in messages[:len(prompt)]]
         if roles != [m["role"] for m in prompt]:
             raise ValueError(f"Recorded dialog has a different initial role sequence: {dataset_name}/{key}")
-        return harness.ingest_dialog(key, messages, actions, initial_count=len(prompt))
+        return harness.ingest_dialog(key, messages, actions, initial_count=len(prompt),
+                                     feedback_protocol="memorybench")
     return harness.ingest_dialog(key, messages, actions)
 
 

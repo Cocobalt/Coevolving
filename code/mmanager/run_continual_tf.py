@@ -24,6 +24,7 @@ from coevolving_memory.paths import artifact_path
 from continual_harness import ContinualTF, Feedback, Limits, Store
 from continual_harness.clients import Endpoints
 from continual_harness.coevolution import PROTOCOL as EVOLUTION_PROTOCOL
+from continual_harness.base_harness import MODES, PROTOCOL as BASE_PROTOCOL
 from continual_harness.policy import CURRENT_POLICY, POLICY_VERSIONS
 from continual_harness import memorybench as mb
 from continual_harness.storage import compact
@@ -47,6 +48,12 @@ class ServiceParser(argparse.ArgumentParser):
         options = super().parse_args(args, namespace)
         if options.command == "export":
             return options
+        if options.trusted_user_scope and (not options.base_harness or options.command != "stream"):
+            self.error("--trusted-user-scope is for isolated single-user base-harness streams")
+        if options.base_harness:
+            if options.policy_evolution or options.memory_policy or options.context_policy:
+                self.error("Use --base-harness alone to select a matched base protocol")
+            options.policy_evolution = True
         if options.policy_evolution:
             if options.policy_version != CURRENT_POLICY:
                 self.error("--policy-evolution requires the current MManager policy")
@@ -88,6 +95,9 @@ def parser(default_policy="legacy-v1"):
                         help="Current MManager actor message layout, including replay of frozen material")
     common.add_argument("--policy-evolution", action="store_true",
                         help="Use one formal answer, memory-first Update and feedback-driven management policies")
+    common.add_argument("--base-harness", choices=MODES, help="Feedback cases with or without persistent edits")
+    common.add_argument("--trusted-user-scope", action="store_true",
+                        help="Only use when all requests in this isolated stream belong to the same verified user")
     common.add_argument("--memory-policy", choices=("fixed", "dynamic"),
                         help="Fix or update the write strategy during policy evolution (default: dynamic)")
     common.add_argument("--context-policy", choices=("fixed", "dynamic"),
@@ -164,6 +174,9 @@ def run_benchmark(args, dataset, train, test, open_harness, simulator):
             read_protocol.update(revision=EVOLUTION_PROTOCOL, memory_policy=args.memory_policy,
                                  context_policy=args.context_policy)
             readout_dir = run_dir / "readout" / f"memory-{args.memory_policy}_context-{args.context_policy}"
+            if args.base_harness:
+                read_protocol.update(revision=BASE_PROTOCOL, base_harness=args.base_harness)
+                readout_dir = run_dir / "readout" / BASE_PROTOCOL / args.base_harness
     identity = {"dataset": args.dataset, "mode": args.mode, "data": str(args.data_root.resolve()),
                 "seed": args.seed, "train": train, "test": test,
                 "feedback_model": args.feedback_model if args.mode == "online" else None}
@@ -282,7 +295,8 @@ def run_stream(args, harness, src):
             result = harness.ingest_history(str(row["id"]), row["messages"])
         elif op == "dialog":
             actions = mb.native_actions(row.get("implicit_feedback", []))
-            result = harness.ingest_dialog(str(row["id"]), row["messages"], actions, initial_count=row.get("initial_count"))
+            result = harness.ingest_dialog(str(row["id"]), row["messages"], actions, initial_count=row.get("initial_count"),
+                                           feedback_protocol=row.get("feedback_protocol"))
         else:
             raise ValueError(f"Unknown public stream operation {op}")
         print(compact(result), flush=True)
@@ -345,7 +359,9 @@ def main(default_policy="legacy-v1"):
     strategy = {}
     if args.policy_evolution:
         strategy = dict(policy_evolution=True, memory_policy=args.memory_policy, context_policy=args.context_policy)
-        config.update(strategy, evolution_protocol=EVOLUTION_PROTOCOL)
+        if args.base_harness:
+            strategy.update(base_harness=args.base_harness, trusted_user_scope=args.trusted_user_scope)
+        config.update(strategy, evolution_protocol=BASE_PROTOCOL if args.base_harness else EVOLUTION_PROTOCOL)
 
     @contextmanager
     def open_harness(path, stream):

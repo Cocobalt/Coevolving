@@ -76,7 +76,16 @@ class ContinualTF:
     def __init__(self, store, manager_chat, actor_chat, actor_counter, *, limits=Limits(),
                  policy_version="legacy-v1", before_root=None, after_decision=None, collect_decisions=False,
                  actor_rendering="evidence", policy_evolution=False, memory_policy="dynamic",
-                 context_policy="dynamic", visible_policy_targets=None):
+                 context_policy="dynamic", visible_policy_targets=None, base_harness=None, trusted_user_scope=False):
+        if base_harness is not None:
+            from .base_harness import MODES
+            if base_harness not in MODES:
+                raise ValueError("Unknown base harness")
+            policy_evolution = True
+            if base_harness == "case_rag":
+                visible_policy_targets = ()
+        elif trusted_user_scope:
+            raise ValueError("Trusted user scope requires a base harness")
         if policy_evolution:
             from .coevolution import TARGETS
             if policy_version != CURRENT_POLICY or actor_rendering != "evidence":
@@ -110,6 +119,8 @@ class ContinualTF:
         else:
             manager = GroundedManager if policy_version == "grounded-v2" else Manager
         self.manager = manager(store, manager_chat, actor_counter, limits)
+        self.manager.base_harness = base_harness
+        self.manager.trusted_user_scope = trusted_user_scope
         if policy_evolution:
             self.manager.policy_evolution = True
             self.manager.memory_policy = memory_policy
@@ -133,6 +144,9 @@ class ContinualTF:
         return hashlib.sha256(compact(arguments).encode()).hexdigest()
 
     def _request_signature(self, arguments):
+        if self.manager.base_harness:
+            from .base_harness import PROTOCOL
+            arguments = [*arguments, PROTOCOL, self.manager.base_harness, self.manager.trusted_user_scope]
         if getattr(self.manager, "policy_evolution", False):
             from .coevolution import PROTOCOL
             arguments = [*arguments, PROTOCOL, self.manager.memory_policy, self.manager.context_policy,
@@ -239,6 +253,14 @@ class ContinualTF:
             if reply.finish not in ("stop", "length") or not isinstance(text, str) or not text.strip():
                 raise ValueError(f"Executor returned no usable text answer (finish={reply.finish!r})")
         answer = self._event(key, "assistant", "answer", text, reply_to=cref)
+        if self.policy_version == CURRENT_POLICY:
+            inputs = [item["ref"] for item in state["request"]]
+            if state["answers"]:
+                # The retry contract protects the original prompt and the most
+                # recent answer/feedback pair. Earlier retries were not rendered.
+                previous = state["answers"][-1]
+                inputs.extend([previous["ref"], previous["feedback"]["ref"]])
+            self.store.bind_answer_inputs(answer["ref"], inputs, "explicit")
         state["answers"].append({"ref": answer["ref"], "context": cref, "text": text,
                                  "input_tokens": reply.input_tokens, "output_tokens": reply.output_tokens,
                                  "finish": reply.finish})
@@ -493,7 +515,7 @@ class ContinualTF:
             self.store.db.execute("DELETE FROM inflight WHERE slot=1")
             return result
 
-    def ingest_dialog(self, key, messages, actions=None, *, initial_count=None):
+    def ingest_dialog(self, key, messages, actions=None, *, initial_count=None, feedback_protocol=None):
         """Archive actual messages in order and link each observed feedback to its original answer."""
         messages, actions = public_messages(messages), actions or {}
         if self.policy_version == CURRENT_POLICY:
@@ -501,7 +523,9 @@ class ContinualTF:
                 initial_count = next((i for i, m in enumerate(messages) if m["role"] == "assistant"), len(messages))
             if not 0 <= initial_count <= len(messages):
                 raise ValueError("Initial prompt length is outside the recorded dialog")
-            return self._ingest_recorded_turns(key, messages, actions, initial_count)
+            if feedback_protocol not in (None, "explicit", "memorybench"):
+                raise ValueError("Unknown recorded feedback protocol")
+            return self._ingest_recorded_turns(key, messages, actions, initial_count, feedback_protocol)
 
         def segments():
             chunk = []
@@ -542,7 +566,14 @@ class ContinualTF:
             self._terminal(key, obs, state["decisions"])
         return self._ingest(key, self._request_signature(["dialog", messages, actions]), segments(), apply)
 
-    def _ingest_recorded_turns(self, key, messages, actions, initial_count):
+    def _ingest_recorded_turns(self, key, messages, actions, initial_count, feedback_protocol):
+        base = getattr(self.manager, "base_harness", None) in ("base_tf", "case_rag")
+        # Only a declared turn convention makes the next user message feedback.
+        # The old evaluator keeps its legacy parsing and never infers case links.
+        linked = bool(feedback_protocol and initial_count and all(
+            msg["role"] == ("assistant" if offset % 2 == 0 else "user")
+            for offset, msg in enumerate(messages[initial_count:])))
+
         def segments():
             start, i, turn = 0, initial_count, 0
             while i < len(messages):
@@ -551,7 +582,8 @@ class ContinualTF:
                     continue
                 turn += 1
                 answer_end = i + 1
-                has_text = answer_end < len(messages) and messages[answer_end]["role"] == "user"
+                has_text = ((linked or not base) and answer_end < len(messages)
+                            and messages[answer_end]["role"] == "user")
                 action = tuple(actions.get(turn, ()))
                 feedback = (Feedback(messages[answer_end]["content"] if has_text else "", action)
                             if has_text or action else None)
@@ -576,20 +608,31 @@ class ContinualTF:
             obs = {"mode": "recorded_observation", "request": state["initial"], "events": events,
                    "delivered_context": None, "feedback": None}
             if message is not None:
-                antecedent = next((event["ref"] for event in reversed(state["initial"] + events)
-                                   if event["role"] == "user"), None)
+                antecedent = None
+                if linked or not base:
+                    antecedent = next((event["ref"] for event in reversed(state["initial"] + events)
+                                       if event["role"] == "user"), None)
                 answer = self._event(key, "assistant", "recorded_message", message["content"], reply_to=antecedent)
                 obs["answer"] = {**answer, "reply_to": antecedent}
+                if linked:
+                    inputs = state.setdefault("input_refs", [item["ref"] for item in state["initial"]])
+                    self.store.bind_answer_inputs(answer["ref"], inputs, feedback_protocol)
+                    inputs.append(answer["ref"])
                 state["prior_turn"] = [answer["ref"]]
                 if feedback is not None:
                     body = {"text": feedback.text, "actions": list(feedback.actions)}
                     ref = self.store.event(key, "user", "feedback", compact(body), reply_to=answer["ref"])
                     obs.update(mode="recorded_feedback", feedback={"ref": ref, "reply_to": answer["ref"], **body})
                     state["prior_turn"].append(ref)
+                    if linked and feedback.text:
+                        inputs.append(ref)
             self._terminal(key, obs, state["decisions"])
 
         inferred = next((i for i, m in enumerate(messages) if m["role"] == "assistant"), len(messages))
-        signature = self._request_signature(["dialog", messages, actions] + ([initial_count] if initial_count != inferred else []))
+        args = ["dialog", messages, actions] + ([initial_count] if initial_count != inferred else [])
+        if base:
+            args.append(feedback_protocol)
+        signature = self._request_signature(args)
         return self._ingest(key, signature, segments(), apply)
 
     def ingest_history(self, key, messages, *, block_tokens=4096):
@@ -642,11 +685,12 @@ class MManager(ContinualTF):
     def __init__(self, store, manager_chat, actor_chat, actor_counter, *, limits=Limits(),
                  before_root=None, after_decision=None, collect_decisions=False, actor_rendering="evidence",
                  feedback_gate=True, policy_evolution=False, memory_policy="dynamic",
-                 context_policy="dynamic", visible_policy_targets=None):
+                 context_policy="dynamic", visible_policy_targets=None, base_harness=None, trusted_user_scope=False):
         super().__init__(store, manager_chat, actor_chat, actor_counter, limits=limits,
                          policy_version=CURRENT_POLICY, before_root=before_root,
                          after_decision=after_decision, collect_decisions=collect_decisions,
                          actor_rendering=actor_rendering, policy_evolution=policy_evolution,
                          memory_policy=memory_policy, context_policy=context_policy,
-                         visible_policy_targets=visible_policy_targets)
-        self.manager.feedback_gate = feedback_gate and not policy_evolution
+                         visible_policy_targets=visible_policy_targets, base_harness=base_harness,
+                         trusted_user_scope=trusted_user_scope)
+        self.manager.feedback_gate = feedback_gate and not self.manager.policy_evolution

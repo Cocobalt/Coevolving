@@ -132,6 +132,7 @@ class Store:
                                 "CHECK(target IN ('task','memory_policy','context_policy'))")
             self.db.execute("CREATE INDEX IF NOT EXISTS active_target ON memories(target,id,version) WHERE active=1")
             self.db.execute("CREATE INDEX IF NOT EXISTS events_by_reply ON events(reply_to,kind)")
+            self._upgrade_case_storage()
             self.db.execute("CREATE TABLE IF NOT EXISTS policy_uses "
                             "(ref TEXT, decision INTEGER, adopted INTEGER, PRIMARY KEY(ref,decision))")
             if self.db.execute("SELECT 1 FROM sqlite_master WHERE name='delivery_inputs'").fetchone() is None:
@@ -141,6 +142,86 @@ class Store:
                       AND EXISTS (SELECT 1 FROM events c WHERE c.reply_to='e'||d.id AND c.kind='delivered_context')
                 """):
                     self._index_decision(row["id"], row["body"])
+
+    def _upgrade_case_storage(self):
+        # Only a producer that knows the actual input can populate these links.
+        # In older banks an unlinked dialog remains discoverable as ordinary sources.
+        self.db.execute("""
+            CREATE TABLE IF NOT EXISTS answer_inputs (
+                answer INTEGER, position INTEGER, input INTEGER NOT NULL,
+                input_link_status TEXT NOT NULL CHECK(input_link_status IN ('explicit','memorybench')),
+                PRIMARY KEY(answer,position))
+        """)
+        self.db.execute("CREATE INDEX IF NOT EXISTS answers_by_input ON answer_inputs(input,answer)")
+        self.db.execute("""
+            CREATE VIEW IF NOT EXISTS feedback_cases AS
+            SELECT a.id AS answer, f.id AS feedback, i.input_link_status,
+                   f.id AS available_from, c.reply_to AS prepare_ref
+            FROM answer_inputs i JOIN events a ON i.answer=a.id
+            JOIN events f ON f.reply_to='e'||a.id AND f.request=a.request AND f.id>a.id
+            LEFT JOIN events c ON 'e'||c.id=a.reply_to AND c.kind='delivered_context'
+              AND c.request=a.request AND c.id=CAST(substr(a.reply_to,2) AS INTEGER)
+            WHERE i.position=0 AND a.role='assistant' AND a.kind IN ('answer','recorded_message')
+              AND f.role='user' AND f.kind='feedback'
+              AND CASE WHEN json_valid(f.body) THEN
+                  length(trim(json_extract(f.body,'$.text')))>0 OR json_array_length(f.body,'$.actions')>0
+                  ELSE 0 END
+        """)
+        if self.db.execute("SELECT 1 FROM sqlite_master WHERE name='task_feedback_sources'").fetchone() is None:
+            self.db.execute("""
+                CREATE TABLE task_feedback_sources (
+                    feedback INTEGER, memory_ref TEXT, source_ref TEXT,
+                    PRIMARY KEY(feedback,memory_ref,source_ref))
+            """)
+            self.db.execute("CREATE INDEX feedback_by_memory ON task_feedback_sources(memory_ref)")
+            for row in self.db.execute("SELECT id,version,sources FROM memories WHERE active=1 AND target='task'"):
+                self._index_task_feedback(f"m{row['id']}@{row['version']}", json.loads(row["sources"]))
+
+    def bind_answer_inputs(self, answer_ref, input_refs, status):
+        """Persist the original chronological input, excluding private delivery envelopes."""
+        answer = self.resolve(answer_ref)
+        if answer["role"] != "assistant" or answer["kind"] not in ("answer", "recorded_message"):
+            raise ValueError("An input binding requires an assistant answer")
+        number = int(answer_ref[1:])
+        bindings = []
+        for position, ref in enumerate(input_refs):
+            event = self.resolve(ref)
+            if (event["request"] != answer["request"] or event["role"] not in PUBLIC_ROLES
+                    or int(ref[1:]) >= number):
+                raise ValueError("Answer inputs must precede this answer in the same public dialog")
+            bindings.append((number, position, int(ref[1:]), status))
+        self.db.executemany("INSERT INTO answer_inputs VALUES (?,?,?,?)", bindings)
+
+    def feedback_case(self, feedback_ref):
+        """Resolve only exact feedback edges. A fragment never changes the identity of its case."""
+        event = EVENT.fullmatch(feedback_ref)
+        if not event:
+            return None
+        row = self.db.execute("SELECT * FROM feedback_cases WHERE feedback=?", (int(event[1]),)).fetchone()
+        if row is None:
+            return None
+        inputs = self.db.execute("SELECT input FROM answer_inputs WHERE answer=? ORDER BY position",
+                                 (row["answer"],))
+        return dict(kind="case", case_ref=f"case:e{row['feedback']}",
+                    input_refs=[f"e{item[0]}" for item in inputs],
+                    answer_ref=f"e{row['answer']}", feedback_ref=f"e{row['feedback']}",
+                    input_link_status=row["input_link_status"], available_from=row["available_from"],
+                    prepare_ref=row["prepare_ref"])
+
+    def _index_task_feedback(self, ref, sources):
+        self.db.executemany("""
+            INSERT OR IGNORE INTO task_feedback_sources(feedback,memory_ref,source_ref)
+            SELECT id,?,? FROM events WHERE id=? AND role='user' AND kind='feedback'
+        """, [(ref, source, int(EVENT.fullmatch(source)[1])) for source in sources])
+
+    def tasks_for_feedback(self, feedback_ref):
+        event = EVENT.fullmatch(feedback_ref)
+        if not event:
+            return []
+        rows = self.db.execute("""
+            SELECT DISTINCT memory_ref FROM task_feedback_sources WHERE feedback=? ORDER BY memory_ref
+        """, (int(event[1]),))
+        return [row[0] for row in rows if self.visible_ref(row[0], memory_target="task", public_only=True)]
 
     def snapshot(self):
         """Freeze this connection's entire state, including its current transaction and indexes."""
@@ -504,11 +585,15 @@ class Store:
             self.db.executemany("UPDATE docs SET vector=? WHERE ref=?",
                                 [(vec.tobytes(), row["ref"]) for vec, row in zip(vectors, rows)])
 
-    def search(self, query, target, *, exclude_events=(), primary_evidence=False, memory_target=None, public_only=False):
+    def _ranked_hits(self, query, target, *, exclude_events, primary_evidence, memory_target, public_only,
+                     archive=False):
         if target not in ("source", "memory") or not isinstance(query, str) or not query.strip():
             raise InvalidAction("search requires a query and a source or memory target")
         exclude_events = tuple(exclude_events)
         omit, excluded = self._search_scope(target, exclude_events, primary_evidence, memory_target, public_only)
+        if archive:
+            # The answer is a historical action shown with its correction, not a retrieval key.
+            omit += " AND d.event NOT IN (SELECT answer FROM feedback_cases)"
         args = (target, *excluded)
         if not self.db.execute("SELECT 1 FROM docs d WHERE target=?" + omit + " LIMIT 1", args).fetchone():
             return []
@@ -536,15 +621,57 @@ class Store:
         for ranking in (sparse, [ref for _, ref in dense]):
             for rank, ref in enumerate(ranking, 1):
                 fusion[ref] += 1 / (60 + rank)
+        return sorted(fusion.items(), key=lambda pair: (-pair[1], pair[0]))
+
+    def search(self, query, target, *, exclude_events=(), primary_evidence=False, memory_target=None,
+               public_only=False, with_scores=False):
+        ranked = self._ranked_hits(query, target, exclude_events=exclude_events,
+                                   primary_evidence=primary_evidence, memory_target=memory_target,
+                                   public_only=public_only)
         hits = []
-        for ref in sorted(fusion, key=lambda key: (-fusion[key], key))[:10]:
+        for ref, score in ranked[:10]:
             text = self.db.execute("SELECT text FROM docs WHERE ref=?", (ref,)).fetchone()[0]
             hit = {"ref": ref, "preview": self.counter.clip(text, 96)}
+            if with_scores:
+                hit["score"] = score
             if target == "source":
                 record = self.resolve(ref)
                 hit.update(role=record["role"], kind=record["kind"])
             hits.append(hit)
         return hits
+
+    def search_archive(self, query, *, exclude_events=()):
+        """Rank public source spans and group hits by the precise answer/feedback pair."""
+        excluded = {event if isinstance(event, int) else int(EVENT.fullmatch(event)[1])
+                    for event in exclude_events}
+        ranked = self._ranked_hits(query, "source", exclude_events=excluded, primary_evidence=True,
+                                   memory_target=None, public_only=True, archive=True)
+        best = {}
+        for ref, score in ranked:
+            number = int(EVENT.fullmatch(ref)[1])
+            # A feedback event can also be input to the next turn. Its own outcome
+            # has priority. A shared initial prompt can lead to several distinct cases.
+            case = self.feedback_case(ref)
+            if case:
+                feedback_ids = [number]
+            else:
+                feedback_ids = [r[0] for r in self.db.execute("""
+                    SELECT c.feedback FROM answer_inputs i JOIN feedback_cases c ON c.answer=i.answer
+                    WHERE i.input=? ORDER BY c.feedback DESC
+                """, (number,))]
+            if not feedback_ids:
+                best[ref] = dict(kind="source", ref=ref, score=score)
+            for feedback_id in feedback_ids:
+                if feedback_id in best:
+                    continue
+                related = case or self.feedback_case(f"e{feedback_id}")
+                if any(int(r[1:]) in excluded for r in
+                       [*related["input_refs"], related["answer_ref"], related["feedback_ref"]]):
+                    continue
+                best[feedback_id] = dict(related, match_ref=ref, score=score)
+            if len(best) >= 10:
+                break
+        return list(best.values())[:10]
 
     def _measure(self):
         """Token cost of the active bank under the same serialization used for capacity."""
@@ -675,6 +802,8 @@ class Store:
                                 "VALUES (?,?,1,?,?,?,?)",
                                 (mid, version, item["condition"], item["content"], compact(sources), target))
                 self.db.execute("INSERT INTO memory_times VALUES (?,?,?)", (mid, version, time.time()))
+                if target == "task":
+                    self._index_task_feedback(ref, sources)
                 self._index(ref, "memory", item["condition"] + "\n" + item["content"])
                 changed.append(ref)
             for ref in retire_ids:
@@ -711,5 +840,6 @@ class Store:
         if row.rowcount != 1:
             raise RecoverableAction(f"Stale or inactive memory {ref}")
         self.db.execute("DELETE FROM memory_fts WHERE ref=?", (ref,))
+        self.db.execute("DELETE FROM task_feedback_sources WHERE memory_ref=?", (ref,))
         self.db.execute("DELETE FROM docs WHERE ref=?", (ref,))
         return mid, version

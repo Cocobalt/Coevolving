@@ -199,6 +199,8 @@ class ContinualManager(Manager):
     refine_retrieval = "optional"
     feedback_gate = False
     policy_evolution = False
+    base_harness = None
+    trusted_user_scope = False
     memory_policy = "dynamic"
     context_policy = "dynamic"
     visible_policy_targets = frozenset(coevolution.TARGETS)
@@ -297,6 +299,9 @@ class ContinualManager(Manager):
 
         if role not in ("prepare", "refine"):
             raise ValueError(f"Unknown manager role {role!r}")
+        if self.base_harness:
+            from .base_harness import decide
+            return decide(self, role, observed, previous_view, previous_text)
         prepare = role == "prepare"
         continuing = bool(observed.get("can_continue"))
         review_delivery = self.feedback_gate and not self.policy_evolution and (prepare or continuing)

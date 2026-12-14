@@ -6,7 +6,8 @@ import hashlib
 from pathlib import Path
 import random
 
-from .common import EVOLUTION_PROTOCOL, Harness, ROOT, index_history, load, model_arguments, save, write_bytes
+from .common import (BASE_MODES, BASE_PROTOCOL, EVOLUTION_PROTOCOL, Harness, ROOT,
+                     index_history, load, model_arguments, save, write_bytes)
 from continual_harness import memorybench as mb
 
 PARTITIONS = ("Short-Short", "Short-Long", "Long-Short")
@@ -91,6 +92,8 @@ def run(args):
         base = base / "decision_capture"
     if args.read_policy == "coevolution":
         base = base / EVOLUTION_PROTOCOL / f"memory-{args.memory_policy}_context-{args.context_policy}"
+    elif args.read_policy in BASE_MODES:
+        base = base / BASE_PROTOCOL / args.read_policy
     out = base / args.read_policy
     for bank_id, train, test in bank_splits(spec, args.bank_scope):
         directory = base / "banks" / bank_id
@@ -118,7 +121,7 @@ def main():
     model_arguments(parser)
     parser.add_argument("--group", choices=PARTITIONS, required=True)
     parser.add_argument("--bank-scope", choices=("single", "mixed"), required=True)
-    parser.add_argument("--read-policy", choices=("open", "feedback", "coevolution"), required=True)
+    parser.add_argument("--read-policy", choices=("open", "feedback", "coevolution", *BASE_MODES), required=True)
     parser.add_argument("--collect-decisions", action="store_true",
                         help="Record Manager inputs, schemas and outputs in the training bank and frozen answers")
     parser.add_argument("--memory-policy", choices=("fixed","dynamic"))

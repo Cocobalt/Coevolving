@@ -124,7 +124,7 @@ class PolicyCycle:
         trace.update(evolution_protocol=PROTOCOL, policy_loaded=[], policy_adopted=[], policy_alignment=[], policy_use=[],
                      policy_edit_candidates=[], feedback_ref=self.feedback, answer_ref=self.answer)
 
-    def observations(self):
+    def observations(self, *, reserve_tools=0):
         m = self.manager
         query = _visible_query(self.observed, m.counter)
         if not query:
@@ -134,13 +134,16 @@ class PolicyCycle:
         if not self.prepare and self.linked:
             channels.append("context_policy")
         for target in channels:
-            if target not in m.visible_policy_targets or self.used["tool_calls"] >= m.limits.tools:
+            if target not in m.visible_policy_targets or self.used["tool_calls"] >= m.limits.tools - reserve_tools:
                 continue
             budget = min(m.limits.read - self.used["read_tokens"], max(0, m.limits.read // 3))
             if budget <= 0 or not m.store.has_candidates("memory", memory_target=target):
                 continue
             self.used["tool_calls"] += 1
             hits = m.store.search(query, "memory", memory_target=target)
+            if reserve_tools:
+                self.trace["steps"].append(dict(tool="policy_search", target=target, charged_calls=1,
+                                                returned_refs=[hit["ref"] for hit in hits]))
             preferred = [r for r in self.observed.get("prior_context_policies", [])
                          if target == "context_policy" and m.store.visible_ref(r, memory_target=target)]
             page = {"use": "stage_policy" if target == self.stage else "prior_context_policy_for_edit",
