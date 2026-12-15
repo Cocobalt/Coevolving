@@ -24,7 +24,7 @@ from coevolving_memory.paths import artifact_path
 from continual_harness import ContinualTF, Feedback, Limits, Store
 from continual_harness.clients import Endpoints
 from continual_harness.coevolution import PROTOCOL as EVOLUTION_PROTOCOL
-from continual_harness.base_harness import MODES, PROTOCOL as BASE_PROTOCOL
+from continual_harness.base_harness import MODES, PROTOCOL as BASE_PROTOCOL, SCOPED_MODES, SCOPED_PROTOCOL
 from continual_harness.policy import CURRENT_POLICY, POLICY_VERSIONS
 from continual_harness import memorybench as mb
 from continual_harness.storage import compact
@@ -54,6 +54,8 @@ class ServiceParser(argparse.ArgumentParser):
             if options.policy_evolution or options.memory_policy or options.context_policy:
                 self.error("Use --base-harness alone to select a matched base protocol")
             options.policy_evolution = True
+            if options.base_harness in SCOPED_MODES:
+                options.memory_policy = options.context_policy = "fixed"
         if options.policy_evolution:
             if options.policy_version != CURRENT_POLICY:
                 self.error("--policy-evolution requires the current MManager policy")
@@ -175,8 +177,9 @@ def run_benchmark(args, dataset, train, test, open_harness, simulator):
                                  context_policy=args.context_policy)
             readout_dir = run_dir / "readout" / f"memory-{args.memory_policy}_context-{args.context_policy}"
             if args.base_harness:
-                read_protocol.update(revision=BASE_PROTOCOL, base_harness=args.base_harness)
-                readout_dir = run_dir / "readout" / BASE_PROTOCOL / args.base_harness
+                revision = SCOPED_PROTOCOL if args.base_harness in SCOPED_MODES else BASE_PROTOCOL
+                read_protocol.update(revision=revision, base_harness=args.base_harness)
+                readout_dir = run_dir / "readout" / revision / args.base_harness
     identity = {"dataset": args.dataset, "mode": args.mode, "data": str(args.data_root.resolve()),
                 "seed": args.seed, "train": train, "test": test,
                 "feedback_model": args.feedback_model if args.mode == "online" else None}
@@ -361,7 +364,8 @@ def main(default_policy="legacy-v1"):
         strategy = dict(policy_evolution=True, memory_policy=args.memory_policy, context_policy=args.context_policy)
         if args.base_harness:
             strategy.update(base_harness=args.base_harness, trusted_user_scope=args.trusted_user_scope)
-        config.update(strategy, evolution_protocol=BASE_PROTOCOL if args.base_harness else EVOLUTION_PROTOCOL)
+        revision = SCOPED_PROTOCOL if args.base_harness in SCOPED_MODES else BASE_PROTOCOL
+        config.update(strategy, evolution_protocol=revision if args.base_harness else EVOLUTION_PROTOCOL)
 
     @contextmanager
     def open_harness(path, stream):

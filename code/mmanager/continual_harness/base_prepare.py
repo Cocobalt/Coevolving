@@ -237,9 +237,8 @@ def _assess(manager, items):
             review["omitted_for"].append("unverified_identity")
         if review["omitted_for"]:
             continue
-        body = item["text"] if "text" in item else manager.store.resolve(item["ref"])["text"]
-        # Equal text from a cited source and a sourced_note gets one position.
-        content = body.strip()
+        row = manager.store.resolve(item["ref"]) if "ref" in item else item
+        content = (row["ref"], row["condition"], row["content"]) if "condition" in row else row["text"].strip()
         if content in seen:
             review["omitted_for"].append("duplicate_content")
             continue
@@ -254,6 +253,9 @@ def prepare(stage, observed):
     trace.update(candidate_versions=[], candidate_cases=[], candidate_sources=[], case_reads=[],
                  read_cases=[], read_refs=[], read_versions=[], approved_versions=[],
                  delivered_versions=[], indirect_versions=[], delivered_items=[], delivery_review=[])
+    if stage.scoped:
+        from .scoped_prepare import select
+        return select(stage, observed["request"])
     context = dict(request=observed["request"], trusted_user_scope=manager.trusted_user_scope,
                    stage_policy=stage.pages)
     plan = stage.call("plan", PLAN, context, PLAN_SCHEMA, max_tokens=stage.output_left // 3)

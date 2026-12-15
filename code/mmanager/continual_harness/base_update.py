@@ -160,6 +160,9 @@ def update(stage, observed):
             or feedback["role"] != "user" or answer["role"] != "assistant"
             or feedback["request"] != answer["request"]):
         raise InvalidAction("Feedback does not address this answer")
+    if stage.scoped:
+        from .scoped_update import revise
+        return revise(stage, observed)
     changes, readable = _interpret(stage, observed)
     if not changes:
         stage.trace.update(status="accepted", outcome="no_supported_change", actual_operations=["keep"])

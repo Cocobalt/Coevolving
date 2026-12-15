@@ -6,8 +6,9 @@ import hashlib
 from pathlib import Path
 import random
 
-from .common import (BASE_MODES, BASE_PROTOCOL, EVOLUTION_PROTOCOL, Harness, ROOT,
+from .common import (BASE_MODES, BASE_PROTOCOL, SCOPED_MODES, SCOPED_PROTOCOL, EVOLUTION_PROTOCOL, Harness, ROOT,
                      index_history, load, model_arguments, save, write_bytes)
+from .memorybench_scoped_20261215.cache import actor_profile, manager_profile, frozen
 from continual_harness import memorybench as mb
 
 PARTITIONS = ("Short-Short", "Short-Long", "Long-Short")
@@ -60,13 +61,20 @@ def read_bank(factory, snapshot, test, data, spec, args, out):
                 old["read_policy"] != args.read_policy or not old["first_response"].strip()):
             raise ValueError(f"Incompatible prior readout for {key(entry)}")
 
+    cached = args.read_policy in SCOPED_MODES or getattr(args, "cache_frozen", False)
+    if cached:
+        profiles = actor_profile(args), manager_profile(args)
     def shard(entries):
         with factory.open(snapshot, feedback_gate=args.read_policy == "feedback") as harness:
             for entry in entries:
                 name = entry["dataset"]
                 row = data[name].row(entry["test_idx"], "test")
-                result = harness.serve("test/" + key(entry), mb.initial_messages(row), frozen=True,
-                                       max_tokens=spec["datasets"][name]["uno_init_max_tokens"])
+                query, prompt = "test/" + key(entry), mb.initial_messages(row)
+                budget = spec["datasets"][name]["uno_init_max_tokens"]
+                if cached:
+                    result = frozen(harness, query, prompt, budget, args.work_dir/"frozen_answers", *profiles)
+                else:
+                    result = harness.serve(query, prompt, frozen=True, max_tokens=budget)
                 if len(result["answers"]) != 1 or not result["first_response"].strip():
                     raise ValueError(f"Incomplete first answer for {key(entry)}")
                 save(path(entry), dict(entry, bank_sha256=fingerprint, read_policy=args.read_policy, **result))
@@ -93,7 +101,8 @@ def run(args):
     if args.read_policy == "coevolution":
         base = base / EVOLUTION_PROTOCOL / f"memory-{args.memory_policy}_context-{args.context_policy}"
     elif args.read_policy in BASE_MODES:
-        base = base / BASE_PROTOCOL / args.read_policy
+        protocol = SCOPED_PROTOCOL if args.read_policy in SCOPED_MODES else BASE_PROTOCOL
+        base = base / protocol / args.read_policy
     out = base / args.read_policy
     for bank_id, train, test in bank_splits(spec, args.bank_scope):
         directory = base / "banks" / bank_id
@@ -122,6 +131,8 @@ def main():
     parser.add_argument("--group", choices=PARTITIONS, required=True)
     parser.add_argument("--bank-scope", choices=("single", "mixed"), required=True)
     parser.add_argument("--read-policy", choices=("open", "feedback", "coevolution", *BASE_MODES), required=True)
+    parser.add_argument("--cache-frozen", action="store_true")
+    parser.add_argument("--template-revision", default="native")
     parser.add_argument("--collect-decisions", action="store_true",
                         help="Record Manager inputs, schemas and outputs in the training bank and frozen answers")
     parser.add_argument("--memory-policy", choices=("fixed","dynamic"))

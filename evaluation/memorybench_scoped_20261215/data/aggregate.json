@@ -1,0 +1,413 @@
+{
+  "job": "20261215T065345005470Z-dbfc428d85f6",
+  "judge": "Qwen3.5-27B",
+  "fixed": {
+    "mode": "fixed",
+    "questions": 10,
+    "checkpoints": 2,
+    "arms": {
+      "A": {
+        "means": [
+          0.8800000000000001,
+          0.8800000000000001,
+          0.8800000000000001
+        ],
+        "post": 0.8800000000000001
+      },
+      "C": {
+        "means": [
+          0.8800000000000001,
+          0.8800000000000001,
+          0.8800000000000001
+        ],
+        "post": 0.8800000000000001
+      }
+    },
+    "contrasts": {
+      "C-A": {
+        "post": {
+          "mean": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ],
+          "wins": 0,
+          "ties": 10,
+          "losses": 0
+        },
+        "final": {
+          "mean": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ],
+          "wins": 0,
+          "ties": 10,
+          "losses": 0
+        },
+        "same_input": 20,
+        "changed_input": 0
+      }
+    },
+    "warm": {
+      "stats": {
+        "requests": 4,
+        "tool_calls": 0,
+        "read_tokens": 0,
+        "output_tokens": 0,
+        "input_tokens": 0,
+        "manager_calls": 0,
+        "outcome_no_supported_change": 6,
+        "failed": 0,
+        "feedback": 7,
+        "terminal": 0,
+        "terminal_text": 0,
+        "capacity_rejections": 0,
+        "keep": 6,
+        "outcome_no_linked_feedback": 3,
+        "outcome_implicit_outcome_only": 1
+      },
+      "active": 0,
+      "request_local": 0
+    },
+    "costs": {
+      "A": {
+        "evaluation": {
+          "tool_calls": 60,
+          "read_tokens": 215116,
+          "output_tokens": 3873,
+          "input_tokens": 239356,
+          "manager_calls": 60,
+          "actor_calls": 30,
+          "actor_in": 25583,
+          "actor_out": 1032,
+          "physical_manager": 27,
+          "physical_actor": 0,
+          "delivered": 30,
+          "delivered_task": 0,
+          "failed": 0
+        },
+        "service": {
+          "requests": 4,
+          "tool_calls": 0,
+          "read_tokens": 0,
+          "output_tokens": 0,
+          "input_tokens": 0,
+          "manager_calls": 0,
+          "outcome_archive_only": 12,
+          "failed": 0,
+          "feedback": 8,
+          "terminal": 0,
+          "terminal_text": 0,
+          "capacity_rejections": 0
+        }
+      },
+      "C": {
+        "evaluation": {
+          "tool_calls": 60,
+          "read_tokens": 215116,
+          "output_tokens": 3873,
+          "input_tokens": 239356,
+          "manager_calls": 60,
+          "actor_calls": 30,
+          "actor_in": 25583,
+          "actor_out": 1032,
+          "physical_manager": 33,
+          "physical_actor": 0,
+          "delivered": 30,
+          "delivered_task": 0,
+          "failed": 0
+        },
+        "service": {
+          "requests": 4,
+          "tool_calls": 0,
+          "read_tokens": 0,
+          "output_tokens": 0,
+          "input_tokens": 0,
+          "manager_calls": 0,
+          "outcome_no_supported_change": 8,
+          "failed": 0,
+          "feedback": 8,
+          "terminal": 0,
+          "terminal_text": 0,
+          "capacity_rejections": 0,
+          "keep": 8,
+          "outcome_no_linked_feedback": 4
+        }
+      }
+    },
+    "G_learn": null
+  },
+  "online": {
+    "mode": "online",
+    "questions": 6,
+    "checkpoints": 2,
+    "arms": {
+      "A": {
+        "means": [
+          0.6499999999999999,
+          0.65,
+          0.6333333333333333
+        ],
+        "post": 0.6416666666666665
+      },
+      "B": {
+        "means": [
+          0.6499999999999999,
+          0.6666666666666666,
+          0.6833333333333335
+        ],
+        "post": 0.6749999999999998
+      },
+      "C": {
+        "means": [
+          0.6499999999999999,
+          0.6333333333333333,
+          0.6666666666666666
+        ],
+        "post": 0.6499999999999999
+      }
+    },
+    "contrasts": {
+      "C-B": {
+        "post": {
+          "mean": -0.024999999999999994,
+          "ci95": [
+            -0.05833333333333332,
+            0.0
+          ],
+          "wins": 0,
+          "ties": 4,
+          "losses": 2
+        },
+        "final": {
+          "mean": -0.016666666666666663,
+          "ci95": [
+            -0.04999999999999999,
+            0.0
+          ],
+          "wins": 0,
+          "ties": 5,
+          "losses": 1
+        },
+        "same_input": 1,
+        "changed_input": 11
+      },
+      "C-A": {
+        "post": {
+          "mean": 0.00833333333333335,
+          "ci95": [
+            -0.016666666666666663,
+            0.03333333333333336
+          ],
+          "wins": 2,
+          "ties": 3,
+          "losses": 1
+        },
+        "final": {
+          "mean": 0.03333333333333336,
+          "ci95": [
+            -0.033333333333333326,
+            0.11666666666666671
+          ],
+          "wins": 2,
+          "ties": 3,
+          "losses": 1
+        },
+        "same_input": 2,
+        "changed_input": 10
+      },
+      "B-A": {
+        "post": {
+          "mean": 0.03333333333333335,
+          "ci95": [
+            0.008333333333333331,
+            0.0666666666666667
+          ],
+          "wins": 3,
+          "ties": 3,
+          "losses": 0
+        },
+        "final": {
+          "mean": 0.050000000000000024,
+          "ci95": [
+            0.0,
+            0.11666666666666671
+          ],
+          "wins": 2,
+          "ties": 4,
+          "losses": 0
+        },
+        "same_input": 5,
+        "changed_input": 7
+      }
+    },
+    "warm": {
+      "stats": {
+        "requests": 4,
+        "tool_calls": 3,
+        "read_tokens": 0,
+        "output_tokens": 524,
+        "input_tokens": 15445,
+        "manager_calls": 12,
+        "outcome_edited": 4,
+        "failed": 0,
+        "feedback": 8,
+        "terminal": 0,
+        "terminal_text": 0,
+        "capacity_rejections": 0,
+        "add": 4,
+        "outcome_no_supported_change": 4,
+        "keep": 4,
+        "outcome_no_linked_feedback": 4
+      },
+      "active": 4,
+      "request_local": 4
+    },
+    "costs": {
+      "A": {
+        "evaluation": {
+          "tool_calls": 18,
+          "read_tokens": 89261,
+          "output_tokens": 3937,
+          "input_tokens": 112935,
+          "manager_calls": 36,
+          "actor_calls": 18,
+          "actor_in": 17880,
+          "actor_out": 13799,
+          "physical_manager": 26,
+          "physical_actor": 2,
+          "delivered": 18,
+          "delivered_task": 0,
+          "failed": 0
+        },
+        "service": {
+          "requests": 4,
+          "tool_calls": 4,
+          "read_tokens": 19263,
+          "output_tokens": 789,
+          "input_tokens": 24364,
+          "manager_calls": 8,
+          "outcome_accepted": 4,
+          "failed": 0,
+          "outcome_archive_only": 4,
+          "feedback": 4,
+          "terminal": 2,
+          "terminal_text": 0,
+          "capacity_rejections": 0,
+          "actor_calls": 4,
+          "actor_in": 2382,
+          "actor_out": 3338
+        }
+      },
+      "B": {
+        "evaluation": {
+          "tool_calls": 18,
+          "read_tokens": 89879,
+          "output_tokens": 3927,
+          "input_tokens": 113553,
+          "manager_calls": 36,
+          "actor_calls": 18,
+          "actor_in": 17851,
+          "actor_out": 13610,
+          "physical_manager": 19,
+          "physical_actor": 5,
+          "delivered": 17,
+          "delivered_task": 0,
+          "failed": 0
+        },
+        "service": {
+          "requests": 4,
+          "tool_calls": 4,
+          "read_tokens": 20273,
+          "output_tokens": 863,
+          "input_tokens": 25448,
+          "manager_calls": 8,
+          "outcome_accepted": 4,
+          "failed": 0,
+          "outcome_archive_only": 4,
+          "feedback": 4,
+          "terminal": 0,
+          "terminal_text": 0,
+          "capacity_rejections": 0,
+          "actor_calls": 4,
+          "actor_in": 2446,
+          "actor_out": 3029
+        }
+      },
+      "C": {
+        "evaluation": {
+          "tool_calls": 18,
+          "read_tokens": 88683,
+          "output_tokens": 3952,
+          "input_tokens": 112357,
+          "manager_calls": 36,
+          "actor_calls": 18,
+          "actor_in": 18930,
+          "actor_out": 13702,
+          "physical_manager": 15,
+          "physical_actor": 3,
+          "delivered": 18,
+          "delivered_task": 0,
+          "failed": 0
+        },
+        "service": {
+          "requests": 4,
+          "tool_calls": 7,
+          "read_tokens": 20417,
+          "output_tokens": 1158,
+          "input_tokens": 33666,
+          "manager_calls": 14,
+          "outcome_accepted": 4,
+          "failed": 0,
+          "outcome_edited": 3,
+          "feedback": 4,
+          "terminal": 1,
+          "terminal_text": 0,
+          "capacity_rejections": 0,
+          "add": 3,
+          "actor_calls": 4,
+          "actor_in": 2446,
+          "actor_out": 2813,
+          "outcome_implicit_outcome_only": 1
+        }
+      }
+    },
+    "G_learn": {
+      "mean": -0.024999999999999994,
+      "ci95": [
+        -0.05833333333333332,
+        0.0
+      ],
+      "wins": 0,
+      "ties": 4,
+      "losses": 2
+    }
+  },
+  "transfer": {
+    "A": {
+      "changed": 0,
+      "new_only": 0,
+      "both": 0,
+      "version": 0,
+      "wrong_context": 0,
+      "leak": 0
+    },
+    "B": {
+      "changed": 0,
+      "new_only": 0,
+      "both": 0,
+      "version": 2,
+      "wrong_context": 0,
+      "leak": 0
+    },
+    "C": {
+      "changed": 4,
+      "new_only": 3,
+      "both": 1,
+      "version": 2,
+      "wrong_context": 0,
+      "leak": 0
+    }
+  }
+}

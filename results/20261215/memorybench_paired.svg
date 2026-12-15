@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1160" height="565" viewBox="0 0 1160 565">
+<title>MemoryBench 开发面板的跨轮平均配对差</title><rect width="1160" height="565" fill="white"/>
+<g font-family="Noto Sans CJK SC,Microsoft YaHei,PingFang SC,sans-serif">
+<text x="36" y="41" font-size="19" font-weight="600" fill="#006D70" text-anchor="start">MemoryBench   /   MManager   ·   小规模机制验证</text>
+<text x="36" y="86" font-size="31" font-weight="700" fill="#103045" text-anchor="start">JRE-L 的持续更新组未超过冻结经验组</text>
+<text x="36" y="122" font-size="18" font-weight="400" fill="#415E72" text-anchor="start">六道题各自先求两个更新检查点的平均分差，再按题配对重采样。横线为 95% 区间。</text>
+<line x1="288.0" y1="157" x2="288.0" y2="373" stroke="#D5E3E7" stroke-width="1"/>
+<text x="288.0" y="402" font-size="16" font-weight="400" fill="#415E72" text-anchor="middle">-0.06</text>
+<line x1="397.0" y1="157" x2="397.0" y2="373" stroke="#D5E3E7" stroke-width="1"/>
+<text x="397.0" y="402" font-size="16" font-weight="400" fill="#415E72" text-anchor="middle">-0.04</text>
+<line x1="506.0" y1="157" x2="506.0" y2="373" stroke="#D5E3E7" stroke-width="1"/>
+<text x="506.0" y="402" font-size="16" font-weight="400" fill="#415E72" text-anchor="middle">-0.02</text>
+<line x1="615.0" y1="157" x2="615.0" y2="373" stroke="#103045" stroke-width="1.4"/>
+<text x="615.0" y="402" font-size="16" font-weight="400" fill="#415E72" text-anchor="middle">0</text>
+<line x1="724.0" y1="157" x2="724.0" y2="373" stroke="#D5E3E7" stroke-width="1"/>
+<text x="724.0" y="402" font-size="16" font-weight="400" fill="#415E72" text-anchor="middle">+0.02</text>
+<line x1="833.0" y1="157" x2="833.0" y2="373" stroke="#D5E3E7" stroke-width="1"/>
+<text x="833.0" y="402" font-size="16" font-weight="400" fill="#415E72" text-anchor="middle">+0.04</text>
+<line x1="942.0" y1="157" x2="942.0" y2="373" stroke="#D5E3E7" stroke-width="1"/>
+<text x="942.0" y="402" font-size="16" font-weight="400" fill="#415E72" text-anchor="middle">+0.06</text>
+<text x="36" y="200" font-size="19" font-weight="600" fill="#103045" text-anchor="start">持续更新 − 冻结经验</text>
+<line x1="297.0833333333334" y1="194" x2="615.0" y2="194" stroke="#AD4621" stroke-width="4"/>
+<line x1="297.0833333333334" y1="186" x2="297.0833333333334" y2="202" stroke="#AD4621" stroke-width="2"/>
+<line x1="615.0" y1="186" x2="615.0" y2="202" stroke="#AD4621" stroke-width="2"/>
+<circle cx="478.75" cy="194" r="8" fill="#AD4621"/>
+<text x="1117" y="201" font-size="22" font-weight="700" fill="#AD4621" text-anchor="end">-0.0250</text>
+<text x="36" y="273" font-size="19" font-weight="600" fill="#103045" text-anchor="start">持续更新 − 案例对照</text>
+<line x1="524.1666666666667" y1="267" x2="796.6666666666669" y2="267" stroke="#006D70" stroke-width="4"/>
+<line x1="524.1666666666667" y1="259" x2="524.1666666666667" y2="275" stroke="#006D70" stroke-width="2"/>
+<line x1="796.6666666666669" y1="259" x2="796.6666666666669" y2="275" stroke="#006D70" stroke-width="2"/>
+<circle cx="660.4166666666667" cy="267" r="8" fill="#006D70"/>
+<text x="1117" y="274" font-size="22" font-weight="700" fill="#006D70" text-anchor="end">+0.0083</text>
+<text x="36" y="346" font-size="19" font-weight="600" fill="#103045" text-anchor="start">冻结经验 − 案例对照</text>
+<line x1="660.4166666666666" y1="340" x2="978.3333333333335" y2="340" stroke="#006D70" stroke-width="4"/>
+<line x1="660.4166666666666" y1="332" x2="660.4166666666666" y2="348" stroke="#006D70" stroke-width="2"/>
+<line x1="978.3333333333335" y1="332" x2="978.3333333333335" y2="348" stroke="#006D70" stroke-width="2"/>
+<circle cx="796.6666666666667" cy="340" r="8" fill="#006D70"/>
+<text x="1117" y="347" font-size="22" font-weight="700" fill="#006D70" text-anchor="end">+0.0333</text>
+<text x="615" y="433" font-size="16" font-weight="400" fill="#415E72" text-anchor="middle">更新后两轮的平均分差</text>
+<line x1="36" y1="455" x2="1120" y2="455" stroke="#D5E3E7" stroke-width="1"/>
+<text x="36" y="490" font-size="17" font-weight="400" fill="#103045" text-anchor="start">三个组各服务 4 个请求。两组经验库均未向测试题直接交付任务版本，分差不能归为规则复用收益。</text>
+<text x="36" y="527" font-size="16" font-weight="400" fill="#415E72" text-anchor="start">Qwen3.5-4B 管理记忆，Qwen3.5-9B 作答，Qwen3.5-27B 评分。区间只覆盖单条服务流内的题目差异。</text>
+</g></svg>

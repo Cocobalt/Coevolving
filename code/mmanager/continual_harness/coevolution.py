@@ -284,7 +284,8 @@ class PolicyCycle:
             edits.append(row)
         return self.manager.store.patch(edits, action["memory"]["retire_ids"],
             lambda r: require_known(r, readable | self.records.keys()), self.manager.limits.memory,
-            expand_sources=True, preserve_unchanged_sources=True, writable_targets=self.writable)
+            expand_sources=True, preserve_unchanged_sources=True, writable_targets=self.writable,
+            scoped=getattr(self.manager, "base_harness", None) == "scoped_tf")
 
     def adoption(self, action, readable):
         uses = action["adopted_policies"]
@@ -323,7 +324,7 @@ class PolicyCycle:
             mem = action["memory"]
             task_edits = [item for item in mem["upserts"] if item.get("target","task") == "task"]
             for item in task_edits:
-                operations.add("update" if item.get("ref") else "add")
+                operations.add("withdraw" if "withdraw" in item else "update" if item.get("ref") else "add")
             # Revising a version already deactivates it. A redundant retirement of
             # that version leaves its logical memory active under the new version.
             revised = {i["ref"] for i in task_edits if "ref" in i}

@@ -62,9 +62,8 @@ def online_request(harness, dataset, row, simulator):
     def feedback(dialog):
         stop, text, implicit = simulator.get_feedback(messages=dialog, data=row, dataset_instance=dataset)
         action = getattr(implicit, "value", implicit)
-        if not text and action in (None, "none") and stop:
-            return None
-        return Feedback(text or "", (action,) if action in ("like","dislike","copy") else (), not stop)
+        return Feedback(text or "", (action,) if action in ("like","dislike","copy") else (),
+                        not stop, terminated=bool(stop))
     return harness.serve("train/" + str(row["test_idx"]), initial_messages(row), feedback,
                          max_tokens=dataset.max_output_len)
 

@@ -133,6 +133,22 @@ class Store:
             self.db.execute("CREATE INDEX IF NOT EXISTS active_target ON memories(target,id,version) WHERE active=1")
             self.db.execute("CREATE INDEX IF NOT EXISTS events_by_reply ON events(reply_to,kind)")
             self._upgrade_case_storage()
+            if "binding" not in {r["name"] for r in self.db.execute("PRAGMA table_info(memories)")}:
+                self.db.execute("ALTER TABLE memories ADD COLUMN binding TEXT")
+            self.db.execute("CREATE TABLE IF NOT EXISTS request_scope (request TEXT PRIMARY KEY, keys TEXT)")
+            self.db.execute("CREATE TABLE IF NOT EXISTS task_control_events (feedback INTEGER PRIMARY KEY)")
+            # IDF and average document length must depend on the reference collection alone.
+            if not self.db.execute("SELECT 1 FROM sqlite_master WHERE name='interaction_fts'").fetchone():
+                self.db.execute("CREATE VIRTUAL TABLE interaction_fts USING fts5(ref UNINDEXED, terms)")
+                self.db.execute("""INSERT INTO interaction_fts(ref,terms)
+                    SELECT s.ref,s.terms FROM source_fts s JOIN docs d ON d.ref=s.ref
+                    JOIN events e ON e.id=d.event WHERE e.kind!='corpus'
+                      AND e.role IN ('system','user','assistant','tool','source')""")
+            if not self.db.execute("SELECT 1 FROM sqlite_master WHERE name='reference_fts'").fetchone():
+                self.db.execute("CREATE VIRTUAL TABLE reference_fts USING fts5(ref UNINDEXED, terms)")
+                self.db.execute("""INSERT INTO reference_fts(ref,terms)
+                    SELECT s.ref,s.terms FROM source_fts s JOIN docs d ON d.ref=s.ref
+                    JOIN events e ON e.id=d.event WHERE e.kind='corpus'""")
             self.db.execute("CREATE TABLE IF NOT EXISTS policy_uses "
                             "(ref TEXT, decision INTEGER, adopted INTEGER, PRIMARY KEY(ref,decision))")
             if self.db.execute("SELECT 1 FROM sqlite_master WHERE name='delivery_inputs'").fetchone() is None:
@@ -214,14 +230,42 @@ class Store:
             SELECT id,?,? FROM events WHERE id=? AND role='user' AND kind='feedback'
         """, [(ref, source, int(EVENT.fullmatch(source)[1])) for source in sources])
 
+    def obsolete_support(self, ref):
+        """A retired citation remains inspectable but cannot silently reactivate its old rule."""
+        event = EVENT.fullmatch(ref)
+        if not event:
+            return False
+        if self.db.execute("SELECT 1 FROM task_control_events WHERE feedback=?", (event[1],)).fetchone():
+            return True
+        lo, hi = int(event[2] or 0), int(event[3] or 2**62)
+        seen = False
+        for row in self.db.execute("""
+                SELECT s.value, m.active FROM memories m, json_each(m.sources) s
+                WHERE m.binding IS NOT NULL AND m.target='task' AND
+                      (s.value=? OR s.value GLOB ?)
+                """, ("e"+event[1], "e"+event[1]+":*")):
+            prior = EVENT.fullmatch(row[0])
+            if lo < int(prior[3] or 2**62) and int(prior[2] or 0) < hi:
+                if row["active"]:
+                    return False
+                seen = True
+        return seen
+
     def tasks_for_feedback(self, feedback_ref):
         event = EVENT.fullmatch(feedback_ref)
         if not event:
             return []
         rows = self.db.execute("""
-            SELECT DISTINCT memory_ref FROM task_feedback_sources WHERE feedback=? ORDER BY memory_ref
+            SELECT memory_ref,source_ref FROM task_feedback_sources WHERE feedback=? ORDER BY memory_ref
         """, (int(event[1]),))
-        return [row[0] for row in rows if self.visible_ref(row[0], memory_target="task", public_only=True)]
+        refs = {}
+        for ref, source in rows:
+            span = EVENT.fullmatch(source)
+            if event[2] and span[2] and (int(event[2]) >= int(span[3]) or int(span[2]) >= int(event[3])):
+                continue
+            if self.visible_ref(ref, memory_target="task", public_only=True):
+                refs[ref] = None
+        return list(refs)
 
     def snapshot(self):
         """Freeze this connection's entire state, including its current transaction and indexes."""
@@ -282,7 +326,12 @@ class Store:
             if role == "manager" and kind in ("prepare", "refine"):
                 self._index_decision(number, body)
             for lo, hi in spans(body, self.counter):
-                self._index(f"e{number}:{lo}-{hi}", "source", body[lo:hi], number, lo, hi)
+                ref = f"e{number}:{lo}-{hi}"
+                self._index(ref, "source", body[lo:hi], number, lo, hi)
+                if role in PUBLIC_ROLES:
+                    channel = "reference" if kind == "corpus" else "interaction"
+                    terms = " ".join(WORDS.findall(body[lo:hi].casefold()))
+                    self.db.execute(f"INSERT INTO {channel}_fts(ref,terms) VALUES (?,?)", (ref, terms))
         except BaseException:
             self.db.execute("ROLLBACK TO archive_event")
             raise
@@ -320,6 +369,7 @@ class Store:
                 return {"ref": ref, "condition": row["condition"], "content": row["content"],
                         **({"target": row["target"]} if row["target"] != "task" else {}),
                         **(dict(times) if times else {}),
+                        **({"binding": json.loads(row["binding"])} if row["binding"] else {}),
                         "sources": json.loads(row["sources"]), "active": bool(row["active"])}
         raise InvalidAction(f"Unknown reference {ref}")
 
@@ -586,11 +636,23 @@ class Store:
                                 [(vec.tobytes(), row["ref"]) for vec, row in zip(vectors, rows)])
 
     def _ranked_hits(self, query, target, *, exclude_events, primary_evidence, memory_target, public_only,
-                     archive=False):
+                     archive=False, channel=None, scope_keys=None, allowed_versions=None):
         if target not in ("source", "memory") or not isinstance(query, str) or not query.strip():
             raise InvalidAction("search requires a query and a source or memory target")
         exclude_events = tuple(exclude_events)
         omit, excluded = self._search_scope(target, exclude_events, primary_evidence, memory_target, public_only)
+        if allowed_versions is not None:
+            omit += " AND d.ref IN (SELECT value FROM json_each(?))"
+            excluded += (compact(sorted(allowed_versions)),)
+        if channel in ("reference", "interaction"):
+            op = "IN" if channel == "reference" else "NOT IN"
+            omit += f" AND d.event {op} (SELECT id FROM events WHERE kind='corpus')"
+        if channel == "interaction":
+            omit += """ AND d.event NOT IN (SELECT e.id FROM events e JOIN request_scope s
+                         ON s.request=e.request JOIN json_each(s.keys) p
+                         WHERE NOT EXISTS (SELECT 1 FROM json_each(?) k
+                         WHERE k.key=p.key AND k.value=p.value))"""
+            excluded += (compact(scope_keys or {}),)
         if archive:
             # The answer is a historical action shown with its correction, not a retrieval key.
             omit += " AND d.event NOT IN (SELECT answer FROM feedback_cases)"
@@ -601,7 +663,7 @@ class Store:
         sparse = []
         if words:
             expr = " OR ".join('"' + word + '"' for word in words)
-            table = target + "_fts"
+            table = (channel if channel in ("reference", "interaction") else target) + "_fts"
             join = " JOIN docs d ON d.ref=f.ref" if omit else ""
             sparse = [row[0] for row in self.db.execute(
                 f"SELECT f.ref FROM {table} f{join} WHERE {table} MATCH ?{omit} ORDER BY f.rank,f.ref LIMIT 20",
@@ -624,10 +686,10 @@ class Store:
         return sorted(fusion.items(), key=lambda pair: (-pair[1], pair[0]))
 
     def search(self, query, target, *, exclude_events=(), primary_evidence=False, memory_target=None,
-               public_only=False, with_scores=False):
+               public_only=False, with_scores=False, allowed_versions=None):
         ranked = self._ranked_hits(query, target, exclude_events=exclude_events,
                                    primary_evidence=primary_evidence, memory_target=memory_target,
-                                   public_only=public_only)
+                                   public_only=public_only, allowed_versions=allowed_versions)
         hits = []
         for ref, score in ranked[:10]:
             text = self.db.execute("SELECT text FROM docs WHERE ref=?", (ref,)).fetchone()[0]
@@ -640,12 +702,18 @@ class Store:
             hits.append(hit)
         return hits
 
-    def search_archive(self, query, *, exclude_events=()):
+    def search_references(self, query, *, exclude_events=()):
+        hits = self._ranked_hits(query, "source", exclude_events=exclude_events, primary_evidence=True,
+                                 memory_target=None, public_only=True, channel="reference")
+        return [dict(kind="source", ref=ref, score=score) for ref, score in hits[:10]]
+
+    def search_archive(self, query, *, exclude_events=(), interactions_only=False, scope_keys=None):
         """Rank public source spans and group hits by the precise answer/feedback pair."""
         excluded = {event if isinstance(event, int) else int(EVENT.fullmatch(event)[1])
                     for event in exclude_events}
         ranked = self._ranked_hits(query, "source", exclude_events=excluded, primary_evidence=True,
-                                   memory_target=None, public_only=True, archive=True)
+                                   memory_target=None, public_only=True, archive=True,
+                                   channel="interaction" if interactions_only else None, scope_keys=scope_keys)
         best = {}
         for ref, score in ranked:
             number = int(EVENT.fullmatch(ref)[1])
@@ -677,7 +745,8 @@ class Store:
         """Token cost of the active bank under the same serialization used for capacity."""
         records = [{"ref": f"m{row['id']}@{row['version']}", "condition": row["condition"],
                     **({"target": row["target"]} if row["target"] != "task" else {}),
-                    "content": row["content"], "sources": json.loads(row["sources"])}
+                    "content": row["content"], "sources": json.loads(row["sources"]),
+                    **({"binding": json.loads(row["binding"])} if row["binding"] else {})}
                    for row in self.db.execute("SELECT * FROM memories WHERE active=1 ORDER BY id")]
         return self.counter.count(compact(records)) if records else 0
 
@@ -710,7 +779,7 @@ class Store:
         return list(expanded)
 
     def patch(self, upserts, retire_ids, known, capacity, *, expand_sources=False, preserve_unchanged_sources=False,
-              writable_targets=None):
+              writable_targets=None, scoped=False):
         """Apply a validated final action as a unit, including versions, FTS and dense-index changes."""
         if not isinstance(upserts, list) or not isinstance(retire_ids, list):
             raise InvalidAction("upserts and retire_ids must be lists")
@@ -728,7 +797,8 @@ class Store:
                 allowed.append({"ref", "withdraw", "sources"})
             prepared = []
             for proposed in upserts:
-                if not isinstance(proposed, dict) or set(proposed) - {"target"} not in allowed:
+                extra = {"target", "binding"} if scoped else {"target"}
+                if not isinstance(proposed, dict) or set(proposed) - extra not in allowed:
                     raise InvalidAction("Invalid upsert fields")
                 item = dict(proposed)
                 old_target = None
@@ -736,7 +806,13 @@ class Store:
                     known(item["ref"])
                     if not isinstance(item["ref"], str) or not MEMORY.fullmatch(item["ref"]):
                         raise InvalidAction("Revision requires a versioned memory")
-                    old_target = self.resolve(item["ref"]).get("target", "task")
+                    previous = self.resolve(item["ref"])
+                    old_target = previous.get("target", "task")
+                    if previous.get("binding") != item.get("binding"):
+                        raise InvalidAction("A revision must preserve the bound rule identity")
+                if scoped:
+                    from .scoped_update import validate_binding
+                    validate_binding(item.get("binding"))
                 target = item.get("target", old_target or "task")
                 if target not in MEMORY_TARGETS or (old_target is not None and old_target != target):
                     raise InvalidAction("Memory target is unknown or differs from the previous version")
@@ -798,9 +874,10 @@ class Store:
                     mid = self.db.execute("SELECT coalesce(max(id),0)+1 FROM memories").fetchone()[0]
                     version = 1
                 ref = f"m{mid}@{version}"
-                self.db.execute("INSERT INTO memories(id,version,active,condition,content,sources,target) "
-                                "VALUES (?,?,1,?,?,?,?)",
-                                (mid, version, item["condition"], item["content"], compact(sources), target))
+                self.db.execute("INSERT INTO memories(id,version,active,condition,content,sources,target,binding) "
+                                "VALUES (?,?,1,?,?,?,?,?)",
+                                (mid, version, item["condition"], item["content"], compact(sources), target,
+                                 compact(item["binding"]) if scoped else None))
                 self.db.execute("INSERT INTO memory_times VALUES (?,?,?)", (mid, version, time.time()))
                 if target == "task":
                     self._index_task_feedback(ref, sources)

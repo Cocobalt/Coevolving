@@ -15,6 +15,7 @@ class Feedback:
     text: str
     actions: tuple[str, ...] = ()
     can_continue: bool = False
+    terminated: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -76,12 +77,16 @@ class ContinualTF:
     def __init__(self, store, manager_chat, actor_chat, actor_counter, *, limits=Limits(),
                  policy_version="legacy-v1", before_root=None, after_decision=None, collect_decisions=False,
                  actor_rendering="evidence", policy_evolution=False, memory_policy="dynamic",
-                 context_policy="dynamic", visible_policy_targets=None, base_harness=None, trusted_user_scope=False):
+                 context_policy="dynamic", visible_policy_targets=None, base_harness=None, trusted_user_scope=False,
+                 scope_keys=None):
         if base_harness is not None:
             from .base_harness import MODES
             if base_harness not in MODES:
                 raise ValueError("Unknown base harness")
             policy_evolution = True
+            if base_harness.startswith("scoped_"):
+                memory_policy = context_policy = "fixed"
+                visible_policy_targets = ()
             if base_harness == "case_rag":
                 visible_policy_targets = ()
         elif trusted_user_scope:
@@ -120,7 +125,13 @@ class ContinualTF:
             manager = GroundedManager if policy_version == "grounded-v2" else Manager
         self.manager = manager(store, manager_chat, actor_counter, limits)
         self.manager.base_harness = base_harness
-        self.manager.trusted_user_scope = trusted_user_scope
+        keys = dict(scope_keys or {})
+        if keys and (not (base_harness or "").startswith("scoped_") or
+                     any(k not in ("user", "project", "object") or not isinstance(v, str) or not v.strip()
+                         for k, v in keys.items())):
+            raise ValueError("Trusted scope keys require user, project or object identifiers in scoped mode")
+        self.manager.scope_keys = keys
+        self.manager.trusted_user_scope = trusted_user_scope or "user" in keys
         if policy_evolution:
             self.manager.policy_evolution = True
             self.manager.memory_policy = memory_policy
@@ -147,6 +158,9 @@ class ContinualTF:
         if self.manager.base_harness:
             from .base_harness import PROTOCOL
             arguments = [*arguments, PROTOCOL, self.manager.base_harness, self.manager.trusted_user_scope]
+            if self.manager.base_harness.startswith("scoped_"):
+                from .base_harness import SCOPED_PROTOCOL
+                arguments.extend([SCOPED_PROTOCOL, sorted(self.manager.scope_keys.items())])
         if getattr(self.manager, "policy_evolution", False):
             from .coevolution import PROTOCOL
             arguments = [*arguments, PROTOCOL, self.manager.memory_policy, self.manager.context_policy,
@@ -172,6 +186,11 @@ class ContinualTF:
             return result
 
     def _event(self, key, role, kind, text, **kwargs):
+        if (self.manager.base_harness or "").startswith("scoped_"):
+            keys = compact(dict(sorted(self.manager.scope_keys.items())))
+            self.store.db.execute("INSERT OR IGNORE INTO request_scope VALUES (?,?)", (key, keys))
+            if self.store.db.execute("SELECT keys FROM request_scope WHERE request=?", (key,)).fetchone()[0] != keys:
+                raise ValueError("Request scope changed")
         ref = self.store.event(key, role, kind, text, **kwargs)
         return {"ref": ref, "role": role, "text": text}
 
@@ -268,7 +287,7 @@ class ContinualTF:
 
     def _receive(self, key, state, feedback):
         user = feedback(deepcopy(state["dialog"])) if feedback is not None else None
-        if self.policy_version == CURRENT_POLICY and (user is None or not (user.text or user.actions)):
+        if self.policy_version == CURRENT_POLICY and (user is None or not (user.text or user.actions or user.terminated is not None)):
             answer = state["answers"][-1]
             self.store.event(key, "runtime", "closed_without_feedback", "", reply_to=answer["ref"])
             answer["feedback"] = None
@@ -277,6 +296,8 @@ class ContinualTF:
             return "done"
         answer = state["answers"][-1]
         body = {"text": user.text, "actions": list(user.actions), "env_continue": user.can_continue}
+        if user.terminated is not None:
+            body["terminated"] = user.terminated
         ref = self.store.event(key, "user", "feedback", compact(body), reply_to=answer["ref"])
         answer["feedback"] = {"ref": ref, "reply_to": answer["ref"], **body}
         if user.text or user.can_continue:
@@ -317,6 +338,10 @@ class ContinualTF:
                     reviews = []
                     budget = min(self.limits.output, self.limits.read // 4)
                     for review in last["delivery_review"]:
+                        if "item" not in review:
+                            reviews.append(dict(sources=[review["ref"]], representation="reference",
+                                                omitted_for=review["omitted_for"]))
+                            continue
                         item = review["item"]
                         candidate = dict(sources=[item["ref"]] if "ref" in item else item["sources"],
                                          representation="summary" if "text" in item else "reference",
@@ -456,6 +481,10 @@ class ContinualTF:
                 raise ValueError("This answer already has a different or synchronous outcome")
             if db.execute("SELECT 1 FROM inflight").fetchone():
                 raise ValueError("Complete the active service operation before applying delayed feedback")
+            if (self.manager.base_harness or "").startswith("scoped_"):
+                stored = db.execute("SELECT keys FROM request_scope WHERE request=?", (key,)).fetchone()
+                if stored is None or json.loads(stored[0]) != self.manager.scope_keys:
+                    raise ValueError("Delayed feedback requires the original trusted scope")
             archived = self.store.resolve(answer_ref)
             envelope = self.store.resolve(answer["context"])
             if (archived["request"] != key or archived["kind"] != "answer" or archived["role"] != "assistant"
@@ -567,7 +596,7 @@ class ContinualTF:
         return self._ingest(key, self._request_signature(["dialog", messages, actions]), segments(), apply)
 
     def _ingest_recorded_turns(self, key, messages, actions, initial_count, feedback_protocol):
-        base = getattr(self.manager, "base_harness", None) in ("base_tf", "case_rag")
+        base = bool(getattr(self.manager, "base_harness", None))
         # Only a declared turn convention makes the next user message feedback.
         # The old evaluator keeps its legacy parsing and never infers case links.
         linked = bool(feedback_protocol and initial_count and all(
@@ -685,12 +714,13 @@ class MManager(ContinualTF):
     def __init__(self, store, manager_chat, actor_chat, actor_counter, *, limits=Limits(),
                  before_root=None, after_decision=None, collect_decisions=False, actor_rendering="evidence",
                  feedback_gate=True, policy_evolution=False, memory_policy="dynamic",
-                 context_policy="dynamic", visible_policy_targets=None, base_harness=None, trusted_user_scope=False):
+                 context_policy="dynamic", visible_policy_targets=None, base_harness=None, trusted_user_scope=False,
+                 scope_keys=None):
         super().__init__(store, manager_chat, actor_chat, actor_counter, limits=limits,
                          policy_version=CURRENT_POLICY, before_root=before_root,
                          after_decision=after_decision, collect_decisions=collect_decisions,
                          actor_rendering=actor_rendering, policy_evolution=policy_evolution,
                          memory_policy=memory_policy, context_policy=context_policy,
                          visible_policy_targets=visible_policy_targets, base_harness=base_harness,
-                         trusted_user_scope=trusted_user_scope)
+                         trusted_user_scope=trusted_user_scope, scope_keys=scope_keys)
         self.manager.feedback_gate = feedback_gate and not self.manager.policy_evolution

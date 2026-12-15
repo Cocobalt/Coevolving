@@ -7,7 +7,9 @@ from .coevolution import PolicyCycle
 from .storage import InvalidAction, compact
 
 PROTOCOL = "feedback_case_base_v1"
-MODES = ("base_tf", "case_rag")
+SCOPED_PROTOCOL = "scoped_rules_v1"
+SCOPED_MODES = ("scoped_cases", "scoped_frozen", "scoped_tf")
+MODES = ("base_tf", "case_rag", *SCOPED_MODES)
 
 
 class Stage:
@@ -17,7 +19,8 @@ class Stage:
         self.trace = dict(role=role, policy_version="continual-1208", base_harness=manager.base_harness,
                           steps=[], usage=self.used, changed=[])
         self.cycle = PolicyCycle(manager, role == "prepare", observed, self.used, self.trace)
-        self.trace["evolution_protocol"] = PROTOCOL
+        self.scoped = manager.base_harness in SCOPED_MODES
+        self.trace["evolution_protocol"] = SCOPED_PROTOCOL if self.scoped else PROTOCOL
         self.pages = []
 
     @property
@@ -45,7 +48,7 @@ class Stage:
         self.used["read_tokens"] += cost
 
     def load_policies(self):
-        if self.manager.base_harness == "case_rag":
+        if self.scoped or self.manager.base_harness == "case_rag":
             return
         reserve = 2 if self.cycle.prepare else 1
         self.pages = self.cycle.observations(reserve_tools=reserve)
@@ -89,7 +92,7 @@ def decide(manager, role, observed, previous_view, previous_text):
             from .base_prepare import prepare as compile_context
             stage.load_policies()
             view, text = compile_context(stage, observed)
-        elif manager.base_harness == "case_rag":
+        elif manager.base_harness in ("case_rag", "scoped_cases", "scoped_frozen"):
             trace.update(status="accepted", outcome="archive_only")
         elif not stage.cycle.linked:
             trace.update(status="accepted", outcome="no_linked_feedback")

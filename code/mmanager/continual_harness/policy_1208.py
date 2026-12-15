@@ -206,6 +206,9 @@ class ContinualManager(Manager):
     visible_policy_targets = frozenset(coevolution.TARGETS)
 
     def _context(self, items, readable):
+        if (self.base_harness or "").startswith("scoped_"):
+            from .scoped_prepare import render
+            return render(self, items, readable)
         rendered = []
         memory_evidence = {}
         source_positions = {}

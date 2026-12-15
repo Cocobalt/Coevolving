@@ -1,6 +1,14 @@
 # Coevolving
 
-MManager 用共享的 Qwen3.5-4B 管理记忆与上下文，用冻结的 Qwen3.5-9B 作答。每个独立库用三个用途区分任务经验、记忆策略和上下文策略。三类记录都能在收到反馈的 Update 阶段修改。后续 Update 可用记忆策略决定如何写入，后续 Prepare 可用上下文策略选择和表达材料。
+MManager 用共享的 Qwen3.5-4B 管理记忆与上下文，用冻结的 Qwen3.5-9B 作答。每个独立库用三个用途区分任务经验、记忆策略和上下文策略。三类记录共用版本与来源机制。12 月 15 日的 `scoped_tf` 冻结两类管理策略，集中检查任务经验能否帮助后续请求。
+
+## 12 月 15 日反馈迁移审计
+
+**[分析和下一步建议](docs/MManager_Transfer_Audit_and_Next_Steps_20261215.md)** · [开发实验与审计报告](results/20261215/README.md#transfer-audit) · [数值表与复算](evaluation/memorybench_transfer_20261215/) · [小规模三组对照](evaluation/memorybench_scoped_20261215/)
+
+`m69@7` 表示当前库内记忆 69 的第 7 版。旧版的一次更新把第 7 版变成第 8 版，来源多了一条，正文仍沿用另一项研究的人名和机构。新版区分了每项反馈能修改的对象，但在 JRE-L 的两篇报道中，同类术语解释要求仍停留在单个案例。现有成绩尚未证明跨对象的净收益。
+
+旧版 3,000 次服务按每两批合并复核，保留原始顺序和重复样本。全量五轮新实验尚未运行。当前的 4B 与 9B 均冻结。
 
 ## 12 月 14 日离线与在线联合诊断
 
@@ -40,6 +48,7 @@ MManager 用共享的 Qwen3.5-4B 管理记忆与上下文，用冻结的 Qwen3.5
 | 要回答的问题 | 入口 |
 | --- | --- |
 | 一次请求、回答、反馈、重答和冻结首答如何衔接？ | [运行时与 9B 输入](code/mmanager/continual_harness/runtime.py) |
+| 新版如何约束修改对象、分开召回和按编号交付？ | [按变化绑定旧版本](code/mmanager/continual_harness/scoped_update.py) · [参考语料与案例检索](code/mmanager/continual_harness/scoped_prepare.py) · [同输入复用](evaluation/memorybench_scoped_20261215/cache.py) |
 | 4B 怎样提炼反馈、匹配旧版本并提交局部编辑？ | [基础流程与共享预算](code/mmanager/continual_harness/base_harness.py) · [Update](code/mmanager/continual_harness/base_update.py) |
 | 两路检索、一次补读和材料审核如何执行？ | [基础 TF 与案例 RAG 共用的 Prepare](code/mmanager/continual_harness/base_prepare.py) · [v6 工具循环](code/mmanager/continual_harness/policy_1208.py) |
 | 策略怎样读取、采用、关联反馈和修订？ | [三种用途与四臂冻结](code/mmanager/continual_harness/coevolution.py) · [新对象对照](code/mmanager/run_policy_transfer.py) |

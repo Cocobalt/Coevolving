@@ -23,6 +23,8 @@ class JudgeUnavailable(BaseException):
 
 
 class BlindJudge:
+    local_27b = False
+
     def __init__(self, http, url, model):
         self.http, self.model = http, model
         self.url = url.rstrip("/") + "/chat/completions"
@@ -33,11 +35,21 @@ class BlindJudge:
         for name in ("temperature", "top_p", "max_tokens", "response_format"):
             if options.get(name) is not None:
                 payload[name] = options[name]
+        if self.local_27b:
+            payload.update(seed=42, max_tokens=max(8192, payload["max_tokens"]))
         for attempt in range(4):
             try:
                 result = self.http.post(self.url, json=payload)
                 result.raise_for_status()
-                text = result.json()["choices"][0]["message"]["content"]
+                body = result.json()
+                choice = body["choices"][0]
+                if self.local_27b:
+                    if choice.get("finish_reason") == "length" and payload["max_tokens"] < 16384 and attempt < 3:
+                        payload["max_tokens"] = 16384
+                        continue
+                    if choice.get("finish_reason") != "stop" or body.get("model") != self.model:
+                        raise JudgeUnavailable("Incomplete response or unexpected local model")
+                text = choice["message"]["content"]
                 if not isinstance(text, str) or not text.strip():
                     raise ValueError("Empty judge response")
                 if (options.get("response_format") is None and
@@ -78,6 +90,26 @@ def official_evaluators(args, judge, names):
     return {n: memorybench.load_single_dataset(n, True) for n in names}
 
 
+def judge_profile(args, *, limit):
+    # Changes to a task rubric or metric implementation invalidate old decisions.
+    base = args.judge_code.resolve()
+    code = hashlib.sha256()
+    for f in sorted(base.rglob("*")):
+        if f.is_file() and f.suffix in (".py",".json",".yaml",".yml",".jinja",".txt",".md") and (
+                f == base / "memorybench.py" or f.relative_to(base).parts[0] in ("configs","src","prompts")):
+            code.update(str(f.relative_to(base)).encode())
+            code.update(f.read_bytes())
+    return dict(model=args.model, revision=getattr(args,"judge_revision",""),
+                endpoint=hashlib.sha256(args.base_url.encode()).hexdigest(),
+                data_revision=args.data_revision, rubric=code.hexdigest(),
+                temperature=0, top_p=0.1, max_tokens=limit, thinking=False)
+
+
+def judge_key(profile, name, idx, prompt, info, answer):
+    obj = [profile, name, idx, prompt, info, answer]
+    return hashlib.sha256(json.dumps(obj, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+
+
 def valid(score):
     return type(score) in (int, float) and math.isfinite(score) and 0 <= score <= 1
 
@@ -90,6 +122,8 @@ def main():
     parser.add_argument("--group", choices=PARTITIONS, required=True)
     parser.add_argument("--manifest", type=Path, default=MANIFEST)
     parser.add_argument("--model", default=MODEL)
+    parser.add_argument("--judge-revision", default="")
+    parser.add_argument("--data-revision", default="balanced")
     parser.add_argument("--base-url", default=os.environ.get("EVALUATE_BASE_URL"))
     parser.add_argument("--workers", type=int, default=8)
     args = parser.parse_args()
@@ -105,24 +139,26 @@ def main():
     headers = {"Authorization": "Bearer " + token} if token else {}
     with httpx.Client(timeout=120, headers=headers) as client:
         models = official_evaluators(args, BlindJudge(client, args.base_url, args.model), spec["datasets"])
+        profile = judge_profile(args, limit=1024)
         def grade(row):
             final = row["response"]
-            path = out / "scores" / (key(row) + ".json")
+            native = models[row["dataset"]]
+            data = native.get_data(row["test_idx"])
+            prompt = data.get("input_prompt") or data["input_chat_messages"]
+            fingerprint = judge_key(profile, row["dataset"], row["test_idx"], prompt, data["info"], final)
+            path = out / "scores" / key(row) / (fingerprint + ".json")
             digest = hashlib.sha256(final.encode()).hexdigest()
             if path.is_file():
                 cached = load(path)
                 if cached["model"] == args.model and cached["answer_sha256"] == digest and valid(cached["score"]):
                     return cached["score"]
-            native = models[row["dataset"]]
-            data = native.get_data(row["test_idx"])
-            prompt = data.get("input_prompt") or data["input_chat_messages"][-1]["content"]
             metrics = native.evaluate_single(prompt, data["info"], final)
             score = metrics["llm_judge_score"]
             if (not valid(score) or native._contains_judge_error(metrics) or metrics.get("semantic_alignment_error")
                     or metrics.get("judge_reason", "").startswith("Judge failed")
                     or (row["dataset"] == "NFCats" and score == 0)):
                 raise ValueError(f"Invalid official judgment for {key(row)}")
-            save(path, dict(model=args.model, answer_sha256=digest, score=score, metrics=metrics))
+            save(path, dict(model=args.model, profile=profile, answer_sha256=digest, score=score, metrics=metrics))
             return score
         with ThreadPoolExecutor(max_workers=args.workers) as pool:
             scores = list(pool.map(grade, answers))

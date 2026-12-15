@@ -44,7 +44,7 @@ def collect_dialog(h, key, data, row, env, record=None):
                 if attempt==2:raise
                 time.sleep(1+attempt)
         record["feedback"].append(dict(terminated=stop,implicit_action=action.value,
-                                       text=text if not stop else ""))
+                                       text=text or ""))
         if stop:break
         # Author on-policy.py uses chat_messages, not a new memory read for follow-ups.
         dialog.append(dict(role="user",content=text))
@@ -81,17 +81,20 @@ def append_dialog(h,key,record):
             dialog.append(dict(role="assistant",content=a["text"]))
             answer=dict(a,ref=reply["ref"],context=cref,feedback=None)
             state["answers"].append(answer)
-            # Only explicit follow-ups from the author's dialogue enter the bank.
-            # End markers and implicit signals stay in the run log.
-            if i>=len(record["feedback"]) or record["feedback"][i]["terminated"]:
+            # Preserve the actual final outcome even when there is no follow-up.
+            if i>=len(record["feedback"]):
                 assert i==len(record["answers"])-1
                 continue
-            user=record["feedback"][i]["text"]
-            body=dict(text=user,actions=[],env_continue=False)
+            outcome=record["feedback"][i]
+            user=outcome["text"]
+            action=outcome.get("implicit_action")
+            body=dict(text=user,actions=[action] if action in ("like","dislike","copy") else [],
+                      terminated=outcome["terminated"],env_continue=False)
             fref=h.store.event(key,"user","feedback",compact(body),reply_to=reply["ref"])
             refs.append(fref)
             answer["feedback"]=dict(body,ref=fref,reply_to=reply["ref"])
-            dialog.append(dict(role="user",content=user))
+            if not outcome["terminated"]:
+                dialog.append(dict(role="user",content=user))
             if i: state["view"]=[]
             h._refine(key,req,state,0)
             trace=json.loads(h.store.resolve(decisions[-1]["ref"])["text"])
@@ -131,10 +134,10 @@ def run(args, mode):
     rng=random.Random(42)
     batches=[rng.sample(train,100) for _ in range(10)]
     spec=dict(domain=domain,simulator=simulator,seed=42,steps=10,batch_size=100,round_limit=3,
-              feedback="author verbal only",update_order="sample order",n_train=len(train),n_test=len(test),
+              feedback="actual verbal and implicit, including terminal",update_order="sample order",n_train=len(train),n_test=len(test),
               train_ids=batches,test_ids=test)
     save(out/"plan.json",spec)
-    factory=Harness(args,out,dict(protocol="memorybench_on_policy_1214",domain=domain,simulator=simulator))
+    factory=Harness(args,out,dict(protocol="memorybench_on_policy_with_terminal_feedback_v2",domain=domain,simulator=simulator))
     simulator_call=factory.client.user_simulator(args.simulator_url, simulator)
     env=mb.feedback_environment(simulator_call)
     # The DialSim feedback rule calls its own correctness judge. Keep its
@@ -211,7 +214,9 @@ def run(args, mode):
                         with mutex:
                             counts["completed"]+=1
                             counts["answers"]+=len(row["answers"])
-                            counts["text_feedback"]+=sum(not f["terminated"] for f in row["feedback"])
+                            counts["outcomes"]+=len(row["feedback"])
+                            counts["text_feedback"]+=sum(bool(f["text"]) for f in row["feedback"])
+                            counts["terminal_outcomes"]+=sum(f["terminated"] for f in row["feedback"])
                             counts["nonempty"]+=bool(row["prepare"].get("delivered_items"))
                             counts["prepare_failed"]+=row["prepare"]["status"]=="noop"
                             if counts["completed"]==1 or counts["completed"]%5==0:
@@ -253,7 +258,7 @@ def run(args, mode):
                     if i%10==0 or i==1:
                         progress("update",step,completed=i,**changed)
                         if i%25==0:write_bytes(ckpt,h.store.snapshot())
-                assert changed["updates"]==load(folder/"train_counts.json")["text_feedback"]
+                assert changed["updates"]==load(folder/"train_counts.json")["outcomes"]
                 index_history(h)
                 save(folder/"updates.json",dict(changed))
                 write_bytes(bank,h.store.snapshot())

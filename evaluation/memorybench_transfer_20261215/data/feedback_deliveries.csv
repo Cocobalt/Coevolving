@@ -1,0 +1,12 @@
+dataset,test_idx,batch,refs,source_written,indirect,exact_version
+HelloBench-Academic&Knowledge-Writing,3,6,e4913,0,0,0
+JRE-L,70,7,e1218,1,1,0
+LimitGen-Syn,470,7,e3880,0,0,0
+LimitGen-Syn,305,9,e2166 e2985 e2989,0,0,0
+WritingBench-Academic&Engineering,163,4,e3148,1,1,1
+LexEval-Judge,643,1,e138,0,0,0
+LexEval-Judge,787,7,e4293,0,0,0
+LexEval-Judge,511,6,e2606,1,1,0
+LexEval-QA,350,10,e6723,1,1,1
+LexEval-QA,272,3,e2035,0,0,0
+DialSim-theoffice,234,8,e9661,1,1,0
