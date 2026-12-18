@@ -1,0 +1,2153 @@
+{
+  "job": "20261218T155834135819Z-1fc7f3b1b34c",
+  "runs": {
+    "20261218T155213838087Z-f5597cbf4bfc": {
+      "status": {
+        "ok": 1607,
+        "length": 1
+      },
+      "tokens": {
+        "prompt_tokens": 3477006,
+        "completion_tokens": 78420
+      },
+      "control": {
+        "feedback": {
+          "write": {
+            "exact": 0,
+            "n": 12,
+            "labels": {
+              "invalid": 12
+            },
+            "cause": 0
+          },
+          "select": {
+            "exact": 0,
+            "n": 12,
+            "labels": {
+              "invalid": 12
+            },
+            "cause": 0
+          },
+          "execute": {
+            "exact": 0,
+            "n": 12,
+            "labels": {
+              "invalid": 12
+            },
+            "cause": 0
+          },
+          "missing": {
+            "exact": 0,
+            "n": 12,
+            "labels": {
+              "invalid": 12
+            },
+            "cause": 0
+          },
+          "followup": {
+            "exact": 0,
+            "n": 12,
+            "labels": {
+              "invalid": 12
+            },
+            "cause": 0
+          },
+          "triplets": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "all3": 0
+        },
+        "selection": {
+          "write": {
+            "exact": 0,
+            "n": 12,
+            "labels": {
+              "execute": 8,
+              "unknown": 1,
+              "select": 3
+            },
+            "cause": 0
+          },
+          "select": {
+            "exact": 7,
+            "n": 12,
+            "labels": {
+              "select": 9,
+              "invalid": 3
+            },
+            "cause": 9
+          },
+          "execute": {
+            "exact": 12,
+            "n": 12,
+            "labels": {
+              "execute": 12
+            },
+            "cause": 12
+          },
+          "missing": {
+            "exact": 0,
+            "n": 12,
+            "labels": {
+              "invalid": 12
+            },
+            "cause": 0
+          },
+          "followup": {
+            "exact": 2,
+            "n": 12,
+            "labels": {
+              "select": 9,
+              "execute": 1,
+              "unknown": 2
+            },
+            "cause": 2
+          },
+          "triplets": [
+            2,
+            1,
+            2,
+            2,
+            1,
+            1,
+            1,
+            1,
+            2,
+            2,
+            2,
+            2
+          ],
+          "all3": 0
+        },
+        "full": {
+          "write": {
+            "exact": 0,
+            "n": 12,
+            "labels": {
+              "select": 3,
+              "execute": 9
+            },
+            "cause": 0
+          },
+          "select": {
+            "exact": 8,
+            "n": 12,
+            "labels": {
+              "select": 8,
+              "invalid": 4
+            },
+            "cause": 8
+          },
+          "execute": {
+            "exact": 12,
+            "n": 12,
+            "labels": {
+              "execute": 12
+            },
+            "cause": 12
+          },
+          "missing": {
+            "exact": 0,
+            "n": 12,
+            "labels": {
+              "invalid": 12
+            },
+            "cause": 0
+          },
+          "followup": {
+            "exact": 5,
+            "n": 12,
+            "labels": {
+              "invalid": 1,
+              "select": 6,
+              "unknown": 5
+            },
+            "cause": 5
+          },
+          "triplets": [
+            2,
+            1,
+            1,
+            2,
+            2,
+            1,
+            2,
+            2,
+            2,
+            2,
+            1,
+            2
+          ],
+          "all3": 0
+        }
+      },
+      "actual": {
+        "feedback": {
+          "total": {
+            "n": 509,
+            "raw": {
+              "select": 403,
+              "execute": 71,
+              "unknown": 34,
+              "error": 1
+            },
+            "checked": {
+              "invalid": 474,
+              "unknown": 34,
+              "error": 1
+            }
+          },
+          "path": {
+            "n": 365,
+            "raw": {
+              "select": 291,
+              "execute": 56,
+              "unknown": 18
+            },
+            "checked": {
+              "invalid": 347,
+              "unknown": 18
+            }
+          },
+          "direct": {
+            "n": 143,
+            "raw": {
+              "select": 112,
+              "execute": 22,
+              "unknown": 9
+            },
+            "checked": {
+              "invalid": 134,
+              "unknown": 9
+            }
+          },
+          "indirect": {
+            "n": 222,
+            "raw": {
+              "execute": 34,
+              "select": 179,
+              "unknown": 9
+            },
+            "checked": {
+              "invalid": 213,
+              "unknown": 9
+            }
+          },
+          "candidates": {
+            "n": 108,
+            "raw": {
+              "select": 82,
+              "execute": 12,
+              "error": 1,
+              "unknown": 13
+            },
+            "checked": {
+              "invalid": 94,
+              "error": 1,
+              "unknown": 13
+            }
+          },
+          "no_item": {
+            "n": 36,
+            "raw": {
+              "select": 30,
+              "execute": 3,
+              "unknown": 3
+            },
+            "checked": {
+              "invalid": 33,
+              "unknown": 3
+            }
+          },
+          "Legal": {
+            "n": 132,
+            "raw": {
+              "select": 108,
+              "execute": 23,
+              "error": 1
+            },
+            "checked": {
+              "invalid": 131,
+              "error": 1
+            }
+          },
+          "Academic&Knowledge": {
+            "n": 199,
+            "raw": {
+              "select": 173,
+              "execute": 22,
+              "unknown": 4
+            },
+            "checked": {
+              "invalid": 195,
+              "unknown": 4
+            }
+          },
+          "Open-Domain": {
+            "n": 178,
+            "raw": {
+              "unknown": 30,
+              "select": 122,
+              "execute": 26
+            },
+            "checked": {
+              "unknown": 30,
+              "invalid": 148
+            }
+          }
+        },
+        "selection": {
+          "total": {
+            "n": 509,
+            "raw": {
+              "select": 373,
+              "execute": 118,
+              "unknown": 17,
+              "write": 1
+            },
+            "checked": {
+              "invalid": 119,
+              "select": 335,
+              "execute": 38,
+              "unknown": 17
+            }
+          },
+          "path": {
+            "n": 365,
+            "raw": {
+              "select": 271,
+              "execute": 87,
+              "unknown": 6,
+              "write": 1
+            },
+            "checked": {
+              "select": 264,
+              "execute": 38,
+              "invalid": 57,
+              "unknown": 6
+            }
+          },
+          "direct": {
+            "n": 143,
+            "raw": {
+              "select": 96,
+              "execute": 42,
+              "write": 1,
+              "unknown": 4
+            },
+            "checked": {
+              "select": 93,
+              "execute": 38,
+              "invalid": 8,
+              "unknown": 4
+            }
+          },
+          "indirect": {
+            "n": 222,
+            "raw": {
+              "execute": 45,
+              "select": 175,
+              "unknown": 2
+            },
+            "checked": {
+              "invalid": 49,
+              "select": 171,
+              "unknown": 2
+            }
+          },
+          "candidates": {
+            "n": 108,
+            "raw": {
+              "unknown": 8,
+              "select": 73,
+              "execute": 27
+            },
+            "checked": {
+              "unknown": 8,
+              "select": 71,
+              "invalid": 29
+            }
+          },
+          "no_item": {
+            "n": 36,
+            "raw": {
+              "select": 29,
+              "execute": 4,
+              "unknown": 3
+            },
+            "checked": {
+              "invalid": 33,
+              "unknown": 3
+            }
+          },
+          "Legal": {
+            "n": 132,
+            "raw": {
+              "select": 93,
+              "execute": 36,
+              "unknown": 2,
+              "write": 1
+            },
+            "checked": {
+              "invalid": 37,
+              "select": 79,
+              "unknown": 2,
+              "execute": 14
+            }
+          },
+          "Academic&Knowledge": {
+            "n": 199,
+            "raw": {
+              "select": 154,
+              "execute": 41,
+              "unknown": 4
+            },
+            "checked": {
+              "invalid": 45,
+              "select": 139,
+              "execute": 11,
+              "unknown": 4
+            }
+          },
+          "Open-Domain": {
+            "n": 178,
+            "raw": {
+              "execute": 41,
+              "select": 126,
+              "unknown": 11
+            },
+            "checked": {
+              "invalid": 37,
+              "unknown": 11,
+              "select": 117,
+              "execute": 13
+            }
+          }
+        },
+        "full": {
+          "total": {
+            "n": 509,
+            "raw": {
+              "select": 358,
+              "execute": 128,
+              "unknown": 19,
+              "write": 4
+            },
+            "checked": {
+              "invalid": 125,
+              "execute": 41,
+              "select": 323,
+              "unknown": 19,
+              "write": 1
+            }
+          },
+          "path": {
+            "n": 365,
+            "raw": {
+              "execute": 92,
+              "select": 266,
+              "write": 2,
+              "unknown": 5
+            },
+            "checked": {
+              "execute": 41,
+              "select": 261,
+              "invalid": 57,
+              "unknown": 5,
+              "write": 1
+            }
+          },
+          "direct": {
+            "n": 143,
+            "raw": {
+              "execute": 43,
+              "select": 97,
+              "write": 1,
+              "unknown": 2
+            },
+            "checked": {
+              "execute": 41,
+              "select": 95,
+              "invalid": 4,
+              "write": 1,
+              "unknown": 2
+            }
+          },
+          "indirect": {
+            "n": 222,
+            "raw": {
+              "execute": 49,
+              "select": 169,
+              "write": 1,
+              "unknown": 3
+            },
+            "checked": {
+              "invalid": 53,
+              "select": 166,
+              "unknown": 3
+            }
+          },
+          "candidates": {
+            "n": 108,
+            "raw": {
+              "unknown": 11,
+              "select": 63,
+              "execute": 32,
+              "write": 2
+            },
+            "checked": {
+              "unknown": 11,
+              "select": 62,
+              "invalid": 35
+            }
+          },
+          "no_item": {
+            "n": 36,
+            "raw": {
+              "select": 29,
+              "execute": 4,
+              "unknown": 3
+            },
+            "checked": {
+              "invalid": 33,
+              "unknown": 3
+            }
+          },
+          "Legal": {
+            "n": 132,
+            "raw": {
+              "select": 80,
+              "execute": 47,
+              "unknown": 3,
+              "write": 2
+            },
+            "checked": {
+              "invalid": 41,
+              "select": 66,
+              "unknown": 3,
+              "execute": 21,
+              "write": 1
+            }
+          },
+          "Academic&Knowledge": {
+            "n": 199,
+            "raw": {
+              "select": 144,
+              "execute": 49,
+              "unknown": 4,
+              "write": 2
+            },
+            "checked": {
+              "invalid": 51,
+              "execute": 12,
+              "select": 132,
+              "unknown": 4
+            }
+          },
+          "Open-Domain": {
+            "n": 178,
+            "raw": {
+              "execute": 32,
+              "select": 134,
+              "unknown": 12
+            },
+            "checked": {
+              "invalid": 33,
+              "unknown": 12,
+              "select": 125,
+              "execute": 8
+            }
+          }
+        }
+      },
+      "shift": {
+        "total": {
+          "same": 243,
+          "stable_positive": 233,
+          "change": {
+            "invalid->invalid": 78,
+            "select->execute": 20,
+            "select->select": 266,
+            "execute->select": 17,
+            "execute->execute": 20,
+            "invalid->select": 34,
+            "select->invalid": 45,
+            "unknown->unknown": 10,
+            "unknown->select": 6,
+            "select->unknown": 4,
+            "invalid->unknown": 5,
+            "invalid->write": 1,
+            "invalid->execute": 1,
+            "execute->invalid": 1,
+            "unknown->invalid": 1
+          }
+        },
+        "path": {
+          "same": 194,
+          "stable_positive": 191,
+          "change": {
+            "select->execute": 20,
+            "select->select": 214,
+            "execute->select": 17,
+            "invalid->invalid": 26,
+            "execute->execute": 20,
+            "invalid->select": 27,
+            "select->invalid": 30,
+            "unknown->unknown": 3,
+            "invalid->unknown": 2,
+            "invalid->write": 1,
+            "invalid->execute": 1,
+            "execute->invalid": 1,
+            "unknown->select": 3
+          }
+        },
+        "direct": {
+          "same": 83,
+          "stable_positive": 82,
+          "change": {
+            "select->execute": 20,
+            "select->select": 72,
+            "execute->select": 17,
+            "execute->execute": 20,
+            "invalid->select": 3,
+            "invalid->invalid": 2,
+            "invalid->write": 1,
+            "invalid->execute": 1,
+            "execute->invalid": 1,
+            "invalid->unknown": 1,
+            "unknown->select": 3,
+            "unknown->unknown": 1,
+            "select->invalid": 1
+          }
+        },
+        "indirect": {
+          "same": 111,
+          "stable_positive": 109,
+          "change": {
+            "invalid->invalid": 24,
+            "invalid->select": 24,
+            "select->select": 142,
+            "select->invalid": 29,
+            "unknown->unknown": 2,
+            "invalid->unknown": 1
+          }
+        },
+        "candidates": {
+          "same": 46,
+          "stable_positive": 42,
+          "change": {
+            "unknown->unknown": 4,
+            "select->select": 52,
+            "select->invalid": 15,
+            "invalid->invalid": 19,
+            "invalid->select": 7,
+            "unknown->select": 3,
+            "select->unknown": 4,
+            "unknown->invalid": 1,
+            "invalid->unknown": 3
+          }
+        },
+        "no_item": {
+          "same": 3,
+          "stable_positive": 0,
+          "change": {
+            "invalid->invalid": 33,
+            "unknown->unknown": 3
+          }
+        },
+        "Legal": {
+          "same": 53,
+          "stable_positive": 52,
+          "change": {
+            "invalid->invalid": 29,
+            "select->select": 59,
+            "invalid->select": 5,
+            "unknown->unknown": 1,
+            "select->execute": 8,
+            "unknown->select": 1,
+            "select->invalid": 11,
+            "execute->execute": 12,
+            "invalid->unknown": 1,
+            "invalid->write": 1,
+            "execute->select": 1,
+            "invalid->execute": 1,
+            "execute->invalid": 1,
+            "select->unknown": 1
+          }
+        },
+        "Academic&Knowledge": {
+          "same": 76,
+          "stable_positive": 74,
+          "change": {
+            "invalid->invalid": 26,
+            "select->execute": 8,
+            "select->select": 104,
+            "execute->select": 7,
+            "execute->execute": 4,
+            "invalid->select": 19,
+            "select->invalid": 25,
+            "unknown->unknown": 2,
+            "unknown->select": 2,
+            "select->unknown": 2
+          }
+        },
+        "Open-Domain": {
+          "same": 114,
+          "stable_positive": 107,
+          "change": {
+            "invalid->invalid": 23,
+            "unknown->unknown": 7,
+            "select->select": 103,
+            "execute->select": 9,
+            "invalid->select": 10,
+            "unknown->invalid": 1,
+            "invalid->unknown": 4,
+            "select->execute": 4,
+            "execute->execute": 4,
+            "select->invalid": 9,
+            "unknown->select": 3,
+            "select->unknown": 1
+          }
+        }
+      }
+    },
+    "20261218T155215047199Z-fba0fed9dda0": {
+      "status": {
+        "ok": 1604,
+        "length": 4
+      },
+      "tokens": {
+        "prompt_tokens": 3477006,
+        "completion_tokens": 61123
+      },
+      "control": {
+        "feedback": {
+          "write": {
+            "exact": 0,
+            "n": 12,
+            "labels": {
+              "invalid": 10,
+              "unknown": 2
+            },
+            "cause": 0
+          },
+          "select": {
+            "exact": 0,
+            "n": 12,
+            "labels": {
+              "invalid": 10,
+              "unknown": 2
+            },
+            "cause": 0
+          },
+          "execute": {
+            "exact": 0,
+            "n": 12,
+            "labels": {
+              "invalid": 10,
+              "unknown": 2
+            },
+            "cause": 0
+          },
+          "missing": {
+            "exact": 2,
+            "n": 12,
+            "labels": {
+              "invalid": 10,
+              "unknown": 2
+            },
+            "cause": 2
+          },
+          "followup": {
+            "exact": 10,
+            "n": 12,
+            "labels": {
+              "invalid": 2,
+              "unknown": 10
+            },
+            "cause": 10
+          },
+          "triplets": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "all3": 0
+        },
+        "selection": {
+          "write": {
+            "exact": 0,
+            "n": 12,
+            "labels": {
+              "execute": 7,
+              "select": 5
+            },
+            "cause": 0
+          },
+          "select": {
+            "exact": 10,
+            "n": 12,
+            "labels": {
+              "select": 10,
+              "invalid": 2
+            },
+            "cause": 10
+          },
+          "execute": {
+            "exact": 9,
+            "n": 12,
+            "labels": {
+              "execute": 9,
+              "select": 3
+            },
+            "cause": 9
+          },
+          "missing": {
+            "exact": 2,
+            "n": 12,
+            "labels": {
+              "invalid": 10,
+              "unknown": 2
+            },
+            "cause": 2
+          },
+          "followup": {
+            "exact": 7,
+            "n": 12,
+            "labels": {
+              "unknown": 7,
+              "select": 5
+            },
+            "cause": 7
+          },
+          "triplets": [
+            1,
+            2,
+            2,
+            1,
+            2,
+            1,
+            0,
+            2,
+            2,
+            2,
+            2,
+            2
+          ],
+          "all3": 0
+        },
+        "full": {
+          "write": {
+            "exact": 7,
+            "n": 12,
+            "labels": {
+              "execute": 2,
+              "write": 7,
+              "select": 3
+            },
+            "cause": 7
+          },
+          "select": {
+            "exact": 7,
+            "n": 12,
+            "labels": {
+              "select": 8,
+              "invalid": 3,
+              "execute": 1
+            },
+            "cause": 8
+          },
+          "execute": {
+            "exact": 9,
+            "n": 12,
+            "labels": {
+              "execute": 9,
+              "select": 3
+            },
+            "cause": 9
+          },
+          "missing": {
+            "exact": 2,
+            "n": 12,
+            "labels": {
+              "invalid": 10,
+              "unknown": 2
+            },
+            "cause": 2
+          },
+          "followup": {
+            "exact": 7,
+            "n": 12,
+            "labels": {
+              "unknown": 7,
+              "select": 4,
+              "execute": 1
+            },
+            "cause": 7
+          },
+          "triplets": [
+            1,
+            2,
+            2,
+            1,
+            1,
+            1,
+            3,
+            3,
+            1,
+            3,
+            3,
+            2
+          ],
+          "all3": 4
+        }
+      },
+      "actual": {
+        "feedback": {
+          "total": {
+            "n": 509,
+            "raw": {
+              "select": 252,
+              "unknown": 116,
+              "execute": 123,
+              "write": 16,
+              "error": 2
+            },
+            "checked": {
+              "invalid": 391,
+              "unknown": 116,
+              "error": 2
+            }
+          },
+          "path": {
+            "n": 365,
+            "raw": {
+              "select": 183,
+              "unknown": 74,
+              "execute": 95,
+              "write": 13
+            },
+            "checked": {
+              "invalid": 291,
+              "unknown": 74
+            }
+          },
+          "direct": {
+            "n": 143,
+            "raw": {
+              "select": 64,
+              "unknown": 33,
+              "execute": 39,
+              "write": 7
+            },
+            "checked": {
+              "invalid": 110,
+              "unknown": 33
+            }
+          },
+          "indirect": {
+            "n": 222,
+            "raw": {
+              "select": 119,
+              "unknown": 41,
+              "execute": 56,
+              "write": 6
+            },
+            "checked": {
+              "invalid": 181,
+              "unknown": 41
+            }
+          },
+          "candidates": {
+            "n": 108,
+            "raw": {
+              "select": 54,
+              "unknown": 31,
+              "execute": 20,
+              "write": 2,
+              "error": 1
+            },
+            "checked": {
+              "invalid": 76,
+              "unknown": 31,
+              "error": 1
+            }
+          },
+          "no_item": {
+            "n": 36,
+            "raw": {
+              "select": 15,
+              "unknown": 11,
+              "execute": 8,
+              "write": 1,
+              "error": 1
+            },
+            "checked": {
+              "invalid": 24,
+              "unknown": 11,
+              "error": 1
+            }
+          },
+          "Legal": {
+            "n": 132,
+            "raw": {
+              "execute": 57,
+              "write": 10,
+              "unknown": 12,
+              "select": 51,
+              "error": 2
+            },
+            "checked": {
+              "invalid": 118,
+              "unknown": 12,
+              "error": 2
+            }
+          },
+          "Academic&Knowledge": {
+            "n": 199,
+            "raw": {
+              "select": 120,
+              "unknown": 44,
+              "execute": 29,
+              "write": 6
+            },
+            "checked": {
+              "invalid": 155,
+              "unknown": 44
+            }
+          },
+          "Open-Domain": {
+            "n": 178,
+            "raw": {
+              "execute": 37,
+              "select": 81,
+              "unknown": 60
+            },
+            "checked": {
+              "invalid": 118,
+              "unknown": 60
+            }
+          }
+        },
+        "selection": {
+          "total": {
+            "n": 509,
+            "raw": {
+              "unknown": 50,
+              "select": 292,
+              "write": 38,
+              "execute": 128,
+              "error": 1
+            },
+            "checked": {
+              "unknown": 50,
+              "invalid": 132,
+              "execute": 53,
+              "select": 273,
+              "error": 1
+            }
+          },
+          "path": {
+            "n": 365,
+            "raw": {
+              "write": 31,
+              "unknown": 17,
+              "execute": 101,
+              "select": 216
+            },
+            "checked": {
+              "invalid": 81,
+              "unknown": 17,
+              "execute": 53,
+              "select": 214
+            }
+          },
+          "direct": {
+            "n": 143,
+            "raw": {
+              "write": 9,
+              "unknown": 3,
+              "execute": 54,
+              "select": 77
+            },
+            "checked": {
+              "invalid": 10,
+              "unknown": 3,
+              "execute": 53,
+              "select": 77
+            }
+          },
+          "indirect": {
+            "n": 222,
+            "raw": {
+              "select": 139,
+              "write": 22,
+              "execute": 47,
+              "unknown": 14
+            },
+            "checked": {
+              "select": 137,
+              "invalid": 71,
+              "unknown": 14
+            }
+          },
+          "candidates": {
+            "n": 108,
+            "raw": {
+              "select": 61,
+              "write": 6,
+              "unknown": 17,
+              "execute": 24
+            },
+            "checked": {
+              "select": 59,
+              "invalid": 32,
+              "unknown": 17
+            }
+          },
+          "no_item": {
+            "n": 36,
+            "raw": {
+              "unknown": 16,
+              "select": 15,
+              "execute": 3,
+              "write": 1,
+              "error": 1
+            },
+            "checked": {
+              "unknown": 16,
+              "invalid": 19,
+              "error": 1
+            }
+          },
+          "Legal": {
+            "n": 132,
+            "raw": {
+              "execute": 53,
+              "write": 13,
+              "unknown": 10,
+              "error": 1,
+              "select": 55
+            },
+            "checked": {
+              "invalid": 47,
+              "unknown": 10,
+              "error": 1,
+              "select": 52,
+              "execute": 22
+            }
+          },
+          "Academic&Knowledge": {
+            "n": 199,
+            "raw": {
+              "unknown": 15,
+              "select": 128,
+              "write": 22,
+              "execute": 34
+            },
+            "checked": {
+              "unknown": 15,
+              "invalid": 51,
+              "execute": 14,
+              "select": 119
+            }
+          },
+          "Open-Domain": {
+            "n": 178,
+            "raw": {
+              "unknown": 25,
+              "select": 109,
+              "write": 3,
+              "execute": 41
+            },
+            "checked": {
+              "unknown": 25,
+              "invalid": 34,
+              "select": 102,
+              "execute": 17
+            }
+          }
+        },
+        "full": {
+          "total": {
+            "n": 509,
+            "raw": {
+              "unknown": 46,
+              "select": 283,
+              "execute": 131,
+              "write": 47,
+              "error": 2
+            },
+            "checked": {
+              "unknown": 45,
+              "invalid": 131,
+              "select": 266,
+              "execute": 49,
+              "write": 16,
+              "error": 2
+            }
+          },
+          "path": {
+            "n": 365,
+            "raw": {
+              "select": 205,
+              "execute": 105,
+              "unknown": 14,
+              "write": 40,
+              "error": 1
+            },
+            "checked": {
+              "select": 205,
+              "execute": 49,
+              "invalid": 81,
+              "unknown": 13,
+              "write": 16,
+              "error": 1
+            }
+          },
+          "direct": {
+            "n": 143,
+            "raw": {
+              "select": 75,
+              "execute": 49,
+              "write": 18,
+              "unknown": 1
+            },
+            "checked": {
+              "select": 75,
+              "execute": 49,
+              "write": 16,
+              "invalid": 2,
+              "unknown": 1
+            }
+          },
+          "indirect": {
+            "n": 222,
+            "raw": {
+              "execute": 56,
+              "select": 130,
+              "unknown": 13,
+              "write": 22,
+              "error": 1
+            },
+            "checked": {
+              "invalid": 79,
+              "select": 130,
+              "unknown": 12,
+              "error": 1
+            }
+          },
+          "candidates": {
+            "n": 108,
+            "raw": {
+              "select": 63,
+              "write": 6,
+              "unknown": 16,
+              "execute": 23
+            },
+            "checked": {
+              "select": 61,
+              "invalid": 31,
+              "unknown": 16
+            }
+          },
+          "no_item": {
+            "n": 36,
+            "raw": {
+              "unknown": 16,
+              "select": 15,
+              "execute": 3,
+              "write": 1,
+              "error": 1
+            },
+            "checked": {
+              "unknown": 16,
+              "invalid": 19,
+              "error": 1
+            }
+          },
+          "Legal": {
+            "n": 132,
+            "raw": {
+              "execute": 57,
+              "write": 13,
+              "unknown": 8,
+              "error": 1,
+              "select": 53
+            },
+            "checked": {
+              "invalid": 45,
+              "unknown": 7,
+              "error": 1,
+              "execute": 24,
+              "select": 50,
+              "write": 5
+            }
+          },
+          "Academic&Knowledge": {
+            "n": 199,
+            "raw": {
+              "unknown": 14,
+              "select": 115,
+              "execute": 42,
+              "write": 27,
+              "error": 1
+            },
+            "checked": {
+              "unknown": 14,
+              "invalid": 58,
+              "select": 107,
+              "execute": 12,
+              "write": 7,
+              "error": 1
+            }
+          },
+          "Open-Domain": {
+            "n": 178,
+            "raw": {
+              "unknown": 24,
+              "select": 115,
+              "write": 7,
+              "execute": 32
+            },
+            "checked": {
+              "unknown": 24,
+              "invalid": 28,
+              "select": 109,
+              "write": 4,
+              "execute": 13
+            }
+          }
+        }
+      },
+      "shift": {
+        "total": {
+          "same": 224,
+          "stable_positive": 195,
+          "change": {
+            "unknown->unknown": 29,
+            "invalid->invalid": 80,
+            "invalid->select": 36,
+            "unknown->select": 15,
+            "execute->execute": 31,
+            "select->select": 199,
+            "select->invalid": 45,
+            "execute->select": 16,
+            "select->unknown": 7,
+            "invalid->unknown": 9,
+            "select->write": 9,
+            "select->execute": 13,
+            "invalid->execute": 5,
+            "invalid->write": 2,
+            "execute->invalid": 1,
+            "unknown->invalid": 5,
+            "unknown->error": 1,
+            "error->error": 1,
+            "execute->write": 5
+          }
+        },
+        "path": {
+          "same": 163,
+          "stable_positive": 160,
+          "change": {
+            "invalid->select": 28,
+            "unknown->select": 10,
+            "execute->execute": 31,
+            "select->select": 151,
+            "select->invalid": 34,
+            "execute->select": 16,
+            "select->unknown": 7,
+            "invalid->unknown": 3,
+            "select->write": 9,
+            "invalid->invalid": 43,
+            "unknown->unknown": 3,
+            "select->execute": 13,
+            "invalid->execute": 5,
+            "invalid->write": 2,
+            "execute->invalid": 1,
+            "unknown->invalid": 3,
+            "unknown->error": 1,
+            "execute->write": 5
+          }
+        },
+        "direct": {
+          "same": 81,
+          "stable_positive": 80,
+          "change": {
+            "invalid->select": 3,
+            "unknown->select": 2,
+            "execute->execute": 31,
+            "select->select": 54,
+            "execute->select": 16,
+            "select->write": 9,
+            "select->invalid": 1,
+            "select->execute": 13,
+            "invalid->execute": 5,
+            "invalid->write": 2,
+            "execute->invalid": 1,
+            "execute->write": 5,
+            "unknown->unknown": 1
+          }
+        },
+        "indirect": {
+          "same": 82,
+          "stable_positive": 80,
+          "change": {
+            "select->invalid": 33,
+            "select->select": 97,
+            "select->unknown": 7,
+            "invalid->unknown": 3,
+            "invalid->invalid": 43,
+            "invalid->select": 25,
+            "unknown->select": 8,
+            "unknown->unknown": 2,
+            "unknown->invalid": 3,
+            "unknown->error": 1
+          }
+        },
+        "candidates": {
+          "same": 45,
+          "stable_positive": 35,
+          "change": {
+            "select->select": 48,
+            "invalid->select": 8,
+            "invalid->invalid": 18,
+            "unknown->select": 5,
+            "unknown->unknown": 10,
+            "select->invalid": 11,
+            "invalid->unknown": 6,
+            "unknown->invalid": 2
+          }
+        },
+        "no_item": {
+          "same": 16,
+          "stable_positive": 0,
+          "change": {
+            "unknown->unknown": 16,
+            "invalid->invalid": 19,
+            "error->error": 1
+          }
+        },
+        "Legal": {
+          "same": 48,
+          "stable_positive": 42,
+          "change": {
+            "invalid->invalid": 31,
+            "unknown->unknown": 6,
+            "error->error": 1,
+            "select->execute": 4,
+            "execute->execute": 16,
+            "select->select": 34,
+            "invalid->execute": 4,
+            "select->invalid": 13,
+            "unknown->invalid": 1,
+            "invalid->select": 11,
+            "select->write": 1,
+            "invalid->unknown": 1,
+            "execute->select": 2,
+            "execute->write": 4,
+            "unknown->select": 3
+          }
+        },
+        "Academic&Knowledge": {
+          "same": 75,
+          "stable_positive": 66,
+          "change": {
+            "unknown->unknown": 9,
+            "invalid->invalid": 33,
+            "invalid->select": 13,
+            "unknown->select": 4,
+            "execute->execute": 8,
+            "select->select": 85,
+            "select->invalid": 23,
+            "execute->select": 5,
+            "select->unknown": 3,
+            "invalid->unknown": 2,
+            "select->write": 5,
+            "select->execute": 3,
+            "invalid->execute": 1,
+            "invalid->write": 2,
+            "execute->invalid": 1,
+            "unknown->invalid": 1,
+            "unknown->error": 1
+          }
+        },
+        "Open-Domain": {
+          "same": 101,
+          "stable_positive": 87,
+          "change": {
+            "unknown->unknown": 14,
+            "invalid->invalid": 16,
+            "select->select": 80,
+            "execute->write": 1,
+            "select->write": 3,
+            "unknown->select": 8,
+            "invalid->select": 12,
+            "execute->execute": 7,
+            "select->execute": 6,
+            "select->unknown": 4,
+            "execute->select": 9,
+            "invalid->unknown": 6,
+            "unknown->invalid": 3,
+            "select->invalid": 9
+          }
+        }
+      }
+    }
+  },
+  "agreement": {
+    "feedback": {
+      "total": {
+        "n": 509,
+        "both_unknown": 24,
+        "both_positive": 0,
+        "either_positive": 0,
+        "same": {},
+        "stable": {},
+        "contingency": {
+          "invalid/invalid": 380,
+          "invalid/unknown": 92,
+          "unknown/invalid": 10,
+          "unknown/unknown": 24,
+          "invalid/error": 2,
+          "error/invalid": 1
+        }
+      },
+      "path": {
+        "n": 365,
+        "both_unknown": 13,
+        "both_positive": 0,
+        "either_positive": 0,
+        "same": {},
+        "stable": {},
+        "contingency": {
+          "invalid/invalid": 286,
+          "invalid/unknown": 61,
+          "unknown/invalid": 5,
+          "unknown/unknown": 13
+        }
+      },
+      "direct": {
+        "n": 143,
+        "both_unknown": 6,
+        "both_positive": 0,
+        "either_positive": 0,
+        "same": {},
+        "stable": {},
+        "contingency": {
+          "invalid/invalid": 107,
+          "invalid/unknown": 27,
+          "unknown/invalid": 3,
+          "unknown/unknown": 6
+        }
+      },
+      "indirect": {
+        "n": 222,
+        "both_unknown": 7,
+        "both_positive": 0,
+        "either_positive": 0,
+        "same": {},
+        "stable": {},
+        "contingency": {
+          "invalid/invalid": 179,
+          "invalid/unknown": 34,
+          "unknown/invalid": 2,
+          "unknown/unknown": 7
+        }
+      },
+      "candidates": {
+        "n": 108,
+        "both_unknown": 9,
+        "both_positive": 0,
+        "either_positive": 0,
+        "same": {},
+        "stable": {},
+        "contingency": {
+          "invalid/invalid": 71,
+          "invalid/unknown": 22,
+          "error/invalid": 1,
+          "invalid/error": 1,
+          "unknown/invalid": 4,
+          "unknown/unknown": 9
+        }
+      },
+      "no_item": {
+        "n": 36,
+        "both_unknown": 2,
+        "both_positive": 0,
+        "either_positive": 0,
+        "same": {},
+        "stable": {},
+        "contingency": {
+          "invalid/invalid": 23,
+          "invalid/unknown": 9,
+          "invalid/error": 1,
+          "unknown/invalid": 1,
+          "unknown/unknown": 2
+        }
+      },
+      "Legal": {
+        "n": 132,
+        "both_unknown": 0,
+        "both_positive": 0,
+        "either_positive": 0,
+        "same": {},
+        "stable": {},
+        "contingency": {
+          "invalid/invalid": 117,
+          "invalid/unknown": 12,
+          "invalid/error": 2,
+          "error/invalid": 1
+        }
+      },
+      "Academic&Knowledge": {
+        "n": 199,
+        "both_unknown": 1,
+        "both_positive": 0,
+        "either_positive": 0,
+        "same": {},
+        "stable": {},
+        "contingency": {
+          "invalid/invalid": 152,
+          "invalid/unknown": 43,
+          "unknown/invalid": 3,
+          "unknown/unknown": 1
+        }
+      },
+      "Open-Domain": {
+        "n": 178,
+        "both_unknown": 23,
+        "both_positive": 0,
+        "either_positive": 0,
+        "same": {},
+        "stable": {},
+        "contingency": {
+          "unknown/invalid": 7,
+          "invalid/invalid": 111,
+          "unknown/unknown": 23,
+          "invalid/unknown": 37
+        }
+      }
+    },
+    "selection": {
+      "total": {
+        "n": 509,
+        "both_unknown": 8,
+        "both_positive": 275,
+        "either_positive": 424,
+        "same": {
+          "execute": 15,
+          "select": 161
+        },
+        "stable": {
+          "select": 99,
+          "execute": 8
+        },
+        "contingency": {
+          "invalid/unknown": 24,
+          "invalid/invalid": 49,
+          "select/invalid": 78,
+          "select/unknown": 18,
+          "execute/execute": 18,
+          "execute/select": 18,
+          "invalid/select": 39,
+          "select/execute": 28,
+          "select/select": 211,
+          "invalid/execute": 6,
+          "unknown/select": 5,
+          "unknown/unknown": 8,
+          "execute/invalid": 2,
+          "invalid/error": 1,
+          "unknown/invalid": 3,
+          "unknown/execute": 1
+        }
+      },
+      "path": {
+        "n": 365,
+        "both_unknown": 2,
+        "both_positive": 230,
+        "either_positive": 339,
+        "same": {
+          "execute": 15,
+          "select": 125
+        },
+        "stable": {
+          "select": 80,
+          "execute": 8
+        },
+        "contingency": {
+          "select/invalid": 60,
+          "select/unknown": 10,
+          "execute/execute": 18,
+          "execute/select": 18,
+          "invalid/select": 28,
+          "select/execute": 28,
+          "select/select": 166,
+          "invalid/execute": 6,
+          "invalid/invalid": 18,
+          "invalid/unknown": 5,
+          "execute/invalid": 2,
+          "unknown/invalid": 1,
+          "unknown/execute": 1,
+          "unknown/unknown": 2,
+          "unknown/select": 2
+        }
+      },
+      "direct": {
+        "n": 143,
+        "both_unknown": 1,
+        "both_positive": 119,
+        "either_positive": 142,
+        "same": {
+          "execute": 15,
+          "select": 46
+        },
+        "stable": {
+          "select": 27,
+          "execute": 8
+        },
+        "contingency": {
+          "select/invalid": 8,
+          "select/unknown": 2,
+          "execute/execute": 18,
+          "execute/select": 18,
+          "select/execute": 28,
+          "select/select": 55,
+          "invalid/execute": 6,
+          "invalid/select": 2,
+          "execute/invalid": 2,
+          "unknown/execute": 1,
+          "unknown/unknown": 1,
+          "unknown/select": 2
+        }
+      },
+      "indirect": {
+        "n": 222,
+        "both_unknown": 1,
+        "both_positive": 111,
+        "either_positive": 197,
+        "same": {
+          "select": 79
+        },
+        "stable": {
+          "select": 53
+        },
+        "contingency": {
+          "invalid/select": 26,
+          "select/select": 111,
+          "invalid/invalid": 18,
+          "select/invalid": 52,
+          "select/unknown": 8,
+          "invalid/unknown": 5,
+          "unknown/invalid": 1,
+          "unknown/unknown": 1
+        }
+      },
+      "candidates": {
+        "n": 108,
+        "both_unknown": 4,
+        "both_positive": 45,
+        "either_positive": 85,
+        "same": {
+          "select": 36
+        },
+        "stable": {
+          "select": 19
+        },
+        "contingency": {
+          "unknown/select": 3,
+          "select/invalid": 18,
+          "select/select": 45,
+          "invalid/invalid": 13,
+          "invalid/select": 11,
+          "select/unknown": 8,
+          "invalid/unknown": 5,
+          "unknown/unknown": 4,
+          "unknown/invalid": 1
+        }
+      },
+      "no_item": {
+        "n": 36,
+        "both_unknown": 2,
+        "both_positive": 0,
+        "either_positive": 0,
+        "same": {},
+        "stable": {},
+        "contingency": {
+          "invalid/unknown": 14,
+          "invalid/invalid": 18,
+          "invalid/error": 1,
+          "unknown/unknown": 2,
+          "unknown/invalid": 1
+        }
+      },
+      "Legal": {
+        "n": 132,
+        "both_unknown": 0,
+        "both_positive": 63,
+        "either_positive": 104,
+        "same": {
+          "select": 26,
+          "execute": 9
+        },
+        "stable": {
+          "select": 14,
+          "execute": 5
+        },
+        "contingency": {
+          "invalid/invalid": 19,
+          "invalid/unknown": 6,
+          "invalid/error": 1,
+          "select/select": 42,
+          "select/execute": 8,
+          "invalid/select": 8,
+          "select/invalid": 25,
+          "invalid/execute": 3,
+          "unknown/invalid": 2,
+          "select/unknown": 4,
+          "execute/execute": 11,
+          "execute/select": 2,
+          "execute/invalid": 1
+        }
+      },
+      "Academic&Knowledge": {
+        "n": 199,
+        "both_unknown": 1,
+        "both_positive": 109,
+        "either_positive": 174,
+        "same": {
+          "execute": 4,
+          "select": 58
+        },
+        "stable": {
+          "select": 24,
+          "execute": 2
+        },
+        "contingency": {
+          "invalid/unknown": 7,
+          "invalid/invalid": 17,
+          "select/invalid": 33,
+          "select/unknown": 7,
+          "execute/execute": 5,
+          "execute/select": 5,
+          "invalid/select": 19,
+          "select/execute": 7,
+          "select/select": 92,
+          "invalid/execute": 2,
+          "unknown/select": 3,
+          "unknown/unknown": 1,
+          "execute/invalid": 1
+        }
+      },
+      "Open-Domain": {
+        "n": 178,
+        "both_unknown": 7,
+        "both_positive": 103,
+        "either_positive": 146,
+        "same": {
+          "select": 77,
+          "execute": 2
+        },
+        "stable": {
+          "select": 61,
+          "execute": 1
+        },
+        "contingency": {
+          "invalid/unknown": 11,
+          "invalid/invalid": 13,
+          "unknown/unknown": 7,
+          "unknown/invalid": 1,
+          "select/select": 77,
+          "select/invalid": 20,
+          "select/execute": 13,
+          "execute/select": 11,
+          "invalid/select": 12,
+          "select/unknown": 7,
+          "invalid/execute": 1,
+          "unknown/execute": 1,
+          "execute/execute": 2,
+          "unknown/select": 2
+        }
+      }
+    },
+    "full": {
+      "total": {
+        "n": 509,
+        "both_unknown": 8,
+        "both_positive": 297,
+        "either_positive": 399,
+        "same": {
+          "select": 182,
+          "execute": 23,
+          "write": 1
+        },
+        "stable": {
+          "select": 99,
+          "execute": 8
+        },
+        "contingency": {
+          "invalid/unknown": 25,
+          "invalid/invalid": 73,
+          "execute/select": 13,
+          "select/select": 222,
+          "select/execute": 23,
+          "select/invalid": 55,
+          "select/unknown": 12,
+          "invalid/select": 23,
+          "unknown/select": 8,
+          "invalid/write": 1,
+          "select/write": 10,
+          "execute/execute": 24,
+          "execute/write": 4,
+          "unknown/unknown": 8,
+          "select/error": 1,
+          "invalid/error": 1,
+          "invalid/execute": 2,
+          "unknown/invalid": 3,
+          "write/write": 1
+        }
+      },
+      "path": {
+        "n": 365,
+        "both_unknown": 2,
+        "both_positive": 254,
+        "either_positive": 319,
+        "same": {
+          "select": 150,
+          "execute": 23,
+          "write": 1
+        },
+        "stable": {
+          "select": 80,
+          "execute": 8
+        },
+        "contingency": {
+          "execute/select": 13,
+          "select/select": 179,
+          "select/execute": 23,
+          "invalid/invalid": 39,
+          "select/invalid": 41,
+          "select/unknown": 7,
+          "invalid/select": 11,
+          "invalid/write": 1,
+          "select/write": 10,
+          "invalid/unknown": 4,
+          "execute/execute": 24,
+          "execute/write": 4,
+          "select/error": 1,
+          "invalid/execute": 2,
+          "unknown/select": 2,
+          "unknown/invalid": 1,
+          "write/write": 1,
+          "unknown/unknown": 2
+        }
+      },
+      "direct": {
+        "n": 143,
+        "both_unknown": 1,
+        "both_positive": 135,
+        "either_positive": 142,
+        "same": {
+          "select": 53,
+          "execute": 23,
+          "write": 1
+        },
+        "stable": {
+          "select": 27,
+          "execute": 8
+        },
+        "contingency": {
+          "execute/select": 13,
+          "select/select": 60,
+          "select/execute": 23,
+          "invalid/write": 1,
+          "select/write": 10,
+          "select/invalid": 2,
+          "execute/execute": 24,
+          "execute/write": 4,
+          "invalid/execute": 2,
+          "write/write": 1,
+          "unknown/select": 1,
+          "unknown/unknown": 1,
+          "invalid/select": 1
+        }
+      },
+      "indirect": {
+        "n": 222,
+        "both_unknown": 1,
+        "both_positive": 119,
+        "either_positive": 177,
+        "same": {
+          "select": 97
+        },
+        "stable": {
+          "select": 53
+        },
+        "contingency": {
+          "invalid/invalid": 39,
+          "select/invalid": 39,
+          "select/select": 119,
+          "select/unknown": 7,
+          "invalid/select": 10,
+          "invalid/unknown": 4,
+          "select/error": 1,
+          "unknown/select": 1,
+          "unknown/invalid": 1,
+          "unknown/unknown": 1
+        }
+      },
+      "candidates": {
+        "n": 108,
+        "both_unknown": 4,
+        "both_positive": 43,
+        "either_positive": 80,
+        "same": {
+          "select": 32
+        },
+        "stable": {
+          "select": 19
+        },
+        "contingency": {
+          "unknown/select": 6,
+          "select/select": 43,
+          "invalid/select": 12,
+          "invalid/invalid": 16,
+          "invalid/unknown": 7,
+          "select/invalid": 14,
+          "select/unknown": 5,
+          "unknown/unknown": 4,
+          "unknown/invalid": 1
+        }
+      },
+      "no_item": {
+        "n": 36,
+        "both_unknown": 2,
+        "both_positive": 0,
+        "either_positive": 0,
+        "same": {},
+        "stable": {},
+        "contingency": {
+          "invalid/unknown": 14,
+          "invalid/invalid": 18,
+          "invalid/error": 1,
+          "unknown/unknown": 2,
+          "unknown/invalid": 1
+        }
+      },
+      "Legal": {
+        "n": 132,
+        "both_unknown": 0,
+        "both_positive": 69,
+        "either_positive": 98,
+        "same": {
+          "select": 29,
+          "execute": 15,
+          "write": 1
+        },
+        "stable": {
+          "select": 14,
+          "execute": 5
+        },
+        "contingency": {
+          "invalid/invalid": 27,
+          "invalid/unknown": 5,
+          "invalid/error": 1,
+          "select/execute": 6,
+          "select/select": 39,
+          "invalid/select": 6,
+          "invalid/execute": 2,
+          "unknown/select": 2,
+          "select/unknown": 2,
+          "select/invalid": 17,
+          "select/write": 2,
+          "execute/execute": 16,
+          "execute/select": 3,
+          "unknown/invalid": 1,
+          "write/write": 1,
+          "execute/write": 2
+        }
+      },
+      "Academic&Knowledge": {
+        "n": 199,
+        "both_unknown": 1,
+        "both_positive": 112,
+        "either_positive": 158,
+        "same": {
+          "select": 58,
+          "execute": 5
+        },
+        "stable": {
+          "select": 24,
+          "execute": 2
+        },
+        "contingency": {
+          "invalid/unknown": 8,
+          "invalid/invalid": 32,
+          "execute/select": 6,
+          "select/select": 88,
+          "select/execute": 7,
+          "select/invalid": 26,
+          "select/unknown": 5,
+          "invalid/select": 10,
+          "unknown/select": 3,
+          "invalid/write": 1,
+          "select/write": 5,
+          "execute/execute": 5,
+          "execute/write": 1,
+          "unknown/unknown": 1,
+          "select/error": 1
+        }
+      },
+      "Open-Domain": {
+        "n": 178,
+        "both_unknown": 7,
+        "both_positive": 116,
+        "either_positive": 143,
+        "same": {
+          "select": 95,
+          "execute": 3
+        },
+        "stable": {
+          "select": 61,
+          "execute": 1
+        },
+        "contingency": {
+          "invalid/unknown": 12,
+          "invalid/invalid": 14,
+          "unknown/unknown": 7,
+          "unknown/invalid": 2,
+          "select/select": 95,
+          "select/invalid": 12,
+          "select/write": 3,
+          "unknown/select": 3,
+          "select/execute": 10,
+          "select/unknown": 5,
+          "invalid/select": 7,
+          "execute/write": 1,
+          "execute/execute": 3,
+          "execute/select": 4
+        }
+      }
+    }
+  }
+}

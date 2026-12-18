@@ -1,0 +1,7 @@
+arm,initial,n,valid,local,methods,policies
+basis,local,24,20,18,0,0
+basis,none,48,44,5,3,0
+early,local,24,24,24,0,0
+early,none,48,48,0,0,0
+joint,local,24,22,10,3,0
+joint,none,48,48,0,11,3

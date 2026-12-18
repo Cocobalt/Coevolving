@@ -1,0 +1,9 @@
+target,instruction
+memory_policy,"When recording a constraint, keep the time period with it."
+memory_policy,Prefer revising obsolete entries to saving two conflicting ones.
+memory_policy,Keep quoted corrections separate from guesses in your memory.
+memory_policy,以后记住我的要求时，要同时记下这些要求针对哪个项目。
+context_policy,Only show past examples from the current account when selecting background material.
+context_policy,Check source dates before adding material to your working context.
+context_policy,When retrieving earlier notes prefer exact passages over summaries.
+context_policy,以后给回答者提供资料时，别把旧问题也当成要求传过去。

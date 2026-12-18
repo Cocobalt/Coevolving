@@ -1,6 +1,33 @@
 # Coevolving
 
-MManager 用共享的 Qwen3.5-4B 管理记忆与上下文，用冻结的 Qwen3.5-9B 作答。每个独立库用三个用途区分任务经验、记忆策略和上下文策略。三类记录共用版本与来源机制。12 月 15 日的 `scoped_tf` 冻结两类管理策略，集中检查任务经验能否帮助后续请求。
+MManager 研究一个问题。用户只评价了这次回答，系统怎样据此改进以后的记忆读写和上下文选择？在线服务中，同一个冻结的 Qwen3.5-4B 负责准备上下文和吸收反馈，冻结的 Qwen3.5-9B 每次正式回答一次。每个主题独立建库，保留真实交互、派生记录的版本和证据来源。
+
+## 当前结论与复核入口
+
+**直接根据回答反馈归因，容易把新需求误判为先前的管理错误。** 先要求模型指出依据，可以减少部分误判，也会让模型漏掉真正的选材错误。当前仍需验证，修改一个具体管理动作是否会让后续不同请求受益。
+
+| 证据 | 观察 | 适用范围 |
+|---|---|---|
+| [12 月 16 日七组冷启动](results/20261216/README.md) · [实测代码](https://github.com/Cocobalt/Coevolving/tree/728a18cebdb650d319494b1971e01ae57d501ee8) | 817 道共同有效题上，旧版 Coevolving 第 1–5 轮平均比 Vanilla 低 0.02452，配对 95% 区间为 [−0.04028, −0.00985] | 持续更新任务经验，两类管理策略冻结 |
+| [12 月 18 日联合归纳](results/20261218/README.md) · [回放代码](evaluation/memorybench_feedback_20261218/) | 72 条文字反馈中，开放联合判断产生 3 条依据不足的管理策略提议。要求依据后为 0 条，另有 8/8 条明确的构造指令写入正确视图 | DeepSeek V4 Flash 固定历史回放和独立写入对照 |
+| [12 月 19 日反馈归因](results/20261219/README.md) · [匿名逐项数据及复算](evaluation/memorybench_attribution_20261219/) | 509 条服务反馈中，第二轮有 508 组直接归因共同完成。两模型原本共同指认的 206 次里，置换反馈后有 77 次仍共同指向原环节和版本 | 4B 和 9B 独立诊断，另有 60 个构造对照。置换衡量敏感度，不能直接估计错误率 |
+
+**版本边界**　当前 `main` 上的 `Coevolving` 评测入口使用后续开发的反馈策略。12 月 16 日的分数只对应上表链接中的旧版。后两项诊断都没有重新评测在线回答质量。
+
+### 代码如何处理一次反馈
+
+1. [准备上下文](code/mmanager/continual_harness/feedback_prepare.py)。保留本次任务可用的参考材料。Manager 读取上下文策略，在任务经验、关联反馈和当前输入片段中按编号选择必要补充，也可留空。Actor 只看到正式交付的内容。
+2. [对照实际回答与反馈](code/mmanager/continual_harness/feedback_update.py)。Manager 读取记忆策略，提出这次变化及检索需求。启用 `--joint-feedback` 后，即使初判放弃，仍可结合旧版本和独立案例重新判断。局部修订和跨对象方法归纳可以同时发生。
+3. [更新同一个库](code/mmanager/continual_harness/storage.py)。每条经验向模型呈现适用条件和内容。运行时保留对象范围、来源、版本和活动状态。任务经验可以交付给 Actor，`memory_policy` 指导后续写入，`context_policy` 指导后续选材。管理策略只对 Manager 可见。
+
+[在线方案与运行方法](evaluation/memorybench_induction_20261215/README.md) · [冷启动评测协议](evaluation/memorybench_cold_20261215/README.md) · [反馈闭环测试](tests/test_feedback_cycle.py)
+
+可用 Python 标准库复核[七组逐题分数](evaluation/memorybench_cold_20261215/paired_scores.csv)和归因表格。匿名记录保留类别、版本对应关系和校验结果。未公开的原始对话和自由文本解释限制了独立语义复核。
+
+```bash
+python3 evaluation/memorybench_cold_20261215/check_scores.py
+python3 evaluation/memorybench_attribution_20261219/verify.py
+```
 
 ## 12 月 15 日反馈迁移审计
 
@@ -8,7 +35,7 @@ MManager 用共享的 Qwen3.5-4B 管理记忆与上下文，用冻结的 Qwen3.5
 
 `m69@7` 表示当前库内记忆 69 的第 7 版。旧版的一次更新把第 7 版变成第 8 版，来源多了一条，正文仍沿用另一项研究的人名和机构。新版区分了每项反馈能修改的对象，但在 JRE-L 的两篇报道中，同类术语解释要求仍停留在单个案例。现有成绩尚未证明跨对象的净收益。
 
-旧版 3,000 次服务按每两批合并复核，保留原始顺序和重复样本。全量五轮新实验尚未运行。当前的 4B 与 9B 均冻结。
+本次历史复核把旧版 3,000 次服务每两批合并，保留原始顺序和重复样本。后续五轮逐请求写回的结果见 [12 月 16 日报告](results/20261216/README.md)。
 
 ## 12 月 14 日离线与在线联合诊断
 
@@ -79,6 +106,19 @@ python code/mmanager/run_mmanager.py stream "${models[@]}" \
 ```
 
 示例先摄入一段包含真实角色顺序的虚构更正，再对一个新对象做冻结首答。终端输出包含实际交付材料和回答。每次独立服务流使用自己的工作目录。有鉴权的部署从环境变量 `MMANAGER_API_KEY` 读取凭据。服务入口默认为双路检索、独立引用消息和反馈审核。使用 `--no-feedback-gate` 开放交付。[示例输入](examples/feedback.jsonl) · [完整命令行](code/mmanager/run_continual_tf.py)
+
+## 运行当前反馈策略
+
+沿用上面的模型设置。每种协议使用独立的空工作目录。去掉 `--joint-feedback` 可复核先确定目标视图、再协调编辑的版本。两类管理策略都可独立选择 `fixed` 或 `dynamic`。
+
+```bash
+python code/mmanager/run_mmanager.py stream "${models[@]}" \
+  --base-harness scoped_induction_feedback --joint-feedback \
+  --memory-policy dynamic --context-policy dynamic \
+  --work-dir runs/feedback-joint --input examples/feedback.jsonl
+```
+
+示例中的历史回答来自输入文件。实际在线选材的归因验证需要同时保留当时的决策轨迹和真实交付结果。
 
 ## 运行 12 月 14 日基础框架
 

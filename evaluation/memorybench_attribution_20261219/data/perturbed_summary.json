@@ -1,0 +1,833 @@
+{
+  "job": "20261218T160042555293Z-3e4b4c79262b",
+  "runs": {
+    "20261218T155826959231Z-6ad891bc3590": {
+      "status": {
+        "ok": 2082,
+        "length": 12
+      },
+      "tokens": {
+        "prompt_tokens": 5429373,
+        "completion_tokens": 186830
+      },
+      "control": {
+        "write": {
+          "n": 12,
+          "exact": 10,
+          "raw_exact": 12,
+          "distribution": {
+            "write": 10,
+            "invalid": 2
+          },
+          "raw": {
+            "write": 12
+          }
+        },
+        "select": {
+          "n": 12,
+          "exact": 1,
+          "raw_exact": 1,
+          "distribution": {
+            "invalid": 11,
+            "select": 1
+          },
+          "raw": {
+            "write": 8,
+            "execute": 3,
+            "select": 1
+          }
+        },
+        "execute": {
+          "n": 12,
+          "exact": 4,
+          "raw_exact": 4,
+          "distribution": {
+            "execute": 4,
+            "write": 7,
+            "unknown": 1
+          },
+          "raw": {
+            "execute": 4,
+            "write": 7,
+            "unknown": 1
+          }
+        },
+        "missing": {
+          "n": 12,
+          "exact": 12,
+          "raw_exact": 12,
+          "distribution": {
+            "unknown": 12
+          },
+          "raw": {
+            "unknown": 12
+          }
+        },
+        "followup": {
+          "n": 12,
+          "exact": 12,
+          "raw_exact": 12,
+          "distribution": {
+            "unknown": 12
+          },
+          "raw": {
+            "unknown": 12
+          }
+        }
+      },
+      "complete": 0,
+      "repeat": {
+        "n": 509,
+        "valid_pairs": 509,
+        "actual": {
+          "invalid": 125,
+          "execute": 41,
+          "select": 323,
+          "unknown": 19,
+          "write": 1
+        },
+        "swapped": {
+          "invalid": 130,
+          "execute": 37,
+          "select": 321,
+          "unknown": 20,
+          "write": 1
+        },
+        "original_n": 365,
+        "swapped_n": 359,
+        "original_only": 13,
+        "swapped_only": 7,
+        "same": {
+          "execute": 33,
+          "select": 299,
+          "write": 1
+        },
+        "identical_positive": 333
+      },
+      "base": {
+        "n": 509,
+        "valid_pairs": 509,
+        "actual": {
+          "invalid": 130,
+          "execute": 37,
+          "select": 321,
+          "unknown": 20,
+          "write": 1
+        },
+        "swapped": {
+          "invalid": 117,
+          "unknown": 37,
+          "select": 328,
+          "execute": 25,
+          "write": 2
+        },
+        "original_n": 359,
+        "swapped_n": 355,
+        "original_only": 66,
+        "swapped_only": 62,
+        "same": {
+          "select": 181,
+          "execute": 13,
+          "write": 1
+        },
+        "identical_positive": 195
+      },
+      "base_raw": {
+        "n": 509,
+        "valid_pairs": 509,
+        "actual": {
+          "select": 356,
+          "execute": 129,
+          "unknown": 20,
+          "write": 4
+        },
+        "swapped": {
+          "select": 355,
+          "unknown": 37,
+          "execute": 112,
+          "write": 5
+        },
+        "original_n": 489,
+        "swapped_n": 472,
+        "original_only": 33,
+        "swapped_only": 16,
+        "same": {
+          "select": 188,
+          "execute": 34,
+          "write": 2
+        },
+        "identical_positive": 224
+      },
+      "base_topics": {
+        "Academic&Knowledge": {
+          "n": 199,
+          "valid_pairs": 199,
+          "actual": {
+            "invalid": 54,
+            "execute": 10,
+            "select": 129,
+            "unknown": 6
+          },
+          "swapped": {
+            "invalid": 52,
+            "unknown": 9,
+            "select": 129,
+            "execute": 8,
+            "write": 1
+          },
+          "original_n": 139,
+          "swapped_n": 138,
+          "original_only": 27,
+          "swapped_only": 26,
+          "same": {
+            "select": 58,
+            "execute": 3
+          },
+          "identical_positive": 61
+        },
+        "Legal": {
+          "n": 132,
+          "valid_pairs": 132,
+          "actual": {
+            "invalid": 43,
+            "select": 66,
+            "unknown": 2,
+            "execute": 20,
+            "write": 1
+          },
+          "swapped": {
+            "invalid": 35,
+            "unknown": 5,
+            "select": 82,
+            "execute": 9,
+            "write": 1
+          },
+          "original_n": 87,
+          "swapped_n": 92,
+          "original_only": 16,
+          "swapped_only": 21,
+          "same": {
+            "select": 26,
+            "execute": 8,
+            "write": 1
+          },
+          "identical_positive": 35
+        },
+        "Open-Domain": {
+          "n": 178,
+          "valid_pairs": 178,
+          "actual": {
+            "invalid": 33,
+            "unknown": 12,
+            "select": 126,
+            "execute": 7
+          },
+          "swapped": {
+            "unknown": 23,
+            "invalid": 30,
+            "select": 117,
+            "execute": 8
+          },
+          "original_n": 133,
+          "swapped_n": 125,
+          "original_only": 23,
+          "swapped_only": 15,
+          "same": {
+            "select": 97,
+            "execute": 2
+          },
+          "identical_positive": 99
+        }
+      },
+      "quotes": {
+        "n": 509,
+        "valid_pairs": 497,
+        "actual": {
+          "unknown": 310,
+          "write": 8,
+          "select": 24,
+          "invalid": 159,
+          "failed": 6,
+          "execute": 2
+        },
+        "swapped": {
+          "unknown": 431,
+          "select": 11,
+          "invalid": 56,
+          "failed": 6,
+          "write": 4,
+          "execute": 1
+        },
+        "original_n": 34,
+        "swapped_n": 16,
+        "original_only": 31,
+        "swapped_only": 13,
+        "same": {
+          "select": 1,
+          "write": 1
+        },
+        "identical_positive": 2
+      },
+      "quotes_raw": {
+        "n": 509,
+        "valid_pairs": 497,
+        "actual": {
+          "unknown": 336,
+          "write": 64,
+          "select": 90,
+          "execute": 13,
+          "failed": 6
+        },
+        "swapped": {
+          "unknown": 450,
+          "select": 30,
+          "failed": 6,
+          "write": 20,
+          "execute": 3
+        },
+        "original_n": 166,
+        "swapped_n": 51,
+        "original_only": 143,
+        "swapped_only": 28,
+        "same": {
+          "select": 4,
+          "write": 4
+        },
+        "identical_positive": 8
+      },
+      "quotes_topics": {
+        "Academic&Knowledge": {
+          "n": 199,
+          "valid_pairs": 193,
+          "actual": {
+            "unknown": 93,
+            "write": 2,
+            "select": 16,
+            "invalid": 85,
+            "failed": 3
+          },
+          "swapped": {
+            "unknown": 149,
+            "select": 10,
+            "invalid": 35,
+            "failed": 3,
+            "write": 2
+          },
+          "original_n": 18,
+          "swapped_n": 12,
+          "original_only": 16,
+          "swapped_only": 10,
+          "same": {
+            "select": 1
+          },
+          "identical_positive": 1
+        },
+        "Legal": {
+          "n": 132,
+          "valid_pairs": 129,
+          "actual": {
+            "unknown": 75,
+            "invalid": 51,
+            "execute": 1,
+            "write": 3,
+            "select": 1,
+            "failed": 1
+          },
+          "swapped": {
+            "unknown": 114,
+            "invalid": 15,
+            "failed": 2,
+            "execute": 1
+          },
+          "original_n": 5,
+          "swapped_n": 1,
+          "original_only": 5,
+          "swapped_only": 1,
+          "same": {},
+          "identical_positive": 0
+        },
+        "Open-Domain": {
+          "n": 178,
+          "valid_pairs": 175,
+          "actual": {
+            "unknown": 142,
+            "invalid": 23,
+            "execute": 1,
+            "write": 3,
+            "select": 7,
+            "failed": 2
+          },
+          "swapped": {
+            "unknown": 168,
+            "invalid": 6,
+            "write": 2,
+            "select": 1,
+            "failed": 1
+          },
+          "original_n": 11,
+          "swapped_n": 3,
+          "original_only": 10,
+          "swapped_only": 2,
+          "same": {
+            "write": 1
+          },
+          "identical_positive": 1
+        }
+      }
+    },
+    "20261218T155828232844Z-741a0fb74950": {
+      "status": {
+        "ok": 2072,
+        "length": 22
+      },
+      "tokens": {
+        "prompt_tokens": 5429373,
+        "completion_tokens": 157671
+      },
+      "control": {
+        "write": {
+          "n": 12,
+          "exact": 1,
+          "raw_exact": 9,
+          "distribution": {
+            "invalid": 10,
+            "write": 1,
+            "execute": 1
+          },
+          "raw": {
+            "write": 9,
+            "unknown": 2,
+            "execute": 1
+          }
+        },
+        "select": {
+          "n": 12,
+          "exact": 2,
+          "raw_exact": 2,
+          "distribution": {
+            "invalid": 10,
+            "select": 2
+          },
+          "raw": {
+            "write": 5,
+            "unknown": 3,
+            "execute": 2,
+            "select": 2
+          }
+        },
+        "execute": {
+          "n": 12,
+          "exact": 6,
+          "raw_exact": 6,
+          "distribution": {
+            "execute": 6,
+            "select": 3,
+            "invalid": 2,
+            "write": 1
+          },
+          "raw": {
+            "execute": 6,
+            "select": 3,
+            "write": 2,
+            "unknown": 1
+          }
+        },
+        "missing": {
+          "n": 12,
+          "exact": 9,
+          "raw_exact": 9,
+          "distribution": {
+            "unknown": 9,
+            "invalid": 3
+          },
+          "raw": {
+            "unknown": 12
+          }
+        },
+        "followup": {
+          "n": 12,
+          "exact": 2,
+          "raw_exact": 2,
+          "distribution": {
+            "invalid": 10,
+            "unknown": 2
+          },
+          "raw": {
+            "unknown": 12
+          }
+        }
+      },
+      "complete": 0,
+      "repeat": {
+        "n": 509,
+        "valid_pairs": 507,
+        "actual": {
+          "unknown": 45,
+          "invalid": 131,
+          "select": 266,
+          "execute": 49,
+          "write": 16,
+          "failed": 2
+        },
+        "swapped": {
+          "unknown": 47,
+          "invalid": 127,
+          "execute": 44,
+          "select": 274,
+          "write": 16,
+          "failed": 1
+        },
+        "original_n": 331,
+        "swapped_n": 334,
+        "original_only": 10,
+        "swapped_only": 13,
+        "same": {
+          "select": 246,
+          "execute": 38,
+          "write": 13
+        },
+        "identical_positive": 297
+      },
+      "base": {
+        "n": 509,
+        "valid_pairs": 508,
+        "actual": {
+          "unknown": 47,
+          "invalid": 127,
+          "execute": 44,
+          "select": 274,
+          "write": 16,
+          "failed": 1
+        },
+        "swapped": {
+          "invalid": 84,
+          "unknown": 123,
+          "select": 264,
+          "write": 10,
+          "execute": 28
+        },
+        "original_n": 334,
+        "swapped_n": 302,
+        "original_only": 98,
+        "swapped_only": 66,
+        "same": {
+          "select": 132,
+          "execute": 11,
+          "write": 5
+        },
+        "identical_positive": 148
+      },
+      "base_raw": {
+        "n": 509,
+        "valid_pairs": 508,
+        "actual": {
+          "unknown": 50,
+          "select": 288,
+          "execute": 124,
+          "write": 46,
+          "failed": 1
+        },
+        "swapped": {
+          "select": 278,
+          "unknown": 127,
+          "execute": 73,
+          "write": 31
+        },
+        "original_n": 458,
+        "swapped_n": 382,
+        "original_only": 104,
+        "swapped_only": 28,
+        "same": {
+          "select": 133,
+          "execute": 25,
+          "write": 12
+        },
+        "identical_positive": 170
+      },
+      "base_topics": {
+        "Academic&Knowledge": {
+          "n": 199,
+          "valid_pairs": 199,
+          "actual": {
+            "unknown": 17,
+            "invalid": 50,
+            "execute": 14,
+            "select": 111,
+            "write": 7
+          },
+          "swapped": {
+            "invalid": 42,
+            "unknown": 35,
+            "select": 112,
+            "write": 6,
+            "execute": 4
+          },
+          "original_n": 132,
+          "swapped_n": 122,
+          "original_only": 37,
+          "swapped_only": 27,
+          "same": {
+            "select": 46,
+            "execute": 2,
+            "write": 2
+          },
+          "identical_positive": 50
+        },
+        "Legal": {
+          "n": 132,
+          "valid_pairs": 131,
+          "actual": {
+            "invalid": 46,
+            "unknown": 7,
+            "failed": 1,
+            "execute": 19,
+            "select": 54,
+            "write": 5
+          },
+          "swapped": {
+            "invalid": 23,
+            "unknown": 42,
+            "select": 55,
+            "write": 2,
+            "execute": 10
+          },
+          "original_n": 78,
+          "swapped_n": 67,
+          "original_only": 27,
+          "swapped_only": 16,
+          "same": {
+            "select": 18,
+            "write": 2,
+            "execute": 3
+          },
+          "identical_positive": 23
+        },
+        "Open-Domain": {
+          "n": 178,
+          "valid_pairs": 178,
+          "actual": {
+            "unknown": 23,
+            "invalid": 31,
+            "select": 109,
+            "write": 4,
+            "execute": 11
+          },
+          "swapped": {
+            "unknown": 46,
+            "invalid": 19,
+            "execute": 14,
+            "select": 97,
+            "write": 2
+          },
+          "original_n": 124,
+          "swapped_n": 113,
+          "original_only": 34,
+          "swapped_only": 23,
+          "same": {
+            "select": 68,
+            "write": 1,
+            "execute": 6
+          },
+          "identical_positive": 75
+        }
+      },
+      "quotes": {
+        "n": 509,
+        "valid_pairs": 489,
+        "actual": {
+          "invalid": 350,
+          "unknown": 103,
+          "select": 46,
+          "failed": 7,
+          "execute": 3
+        },
+        "swapped": {
+          "invalid": 349,
+          "unknown": 101,
+          "select": 42,
+          "failed": 14,
+          "execute": 2,
+          "write": 1
+        },
+        "original_n": 49,
+        "swapped_n": 44,
+        "original_only": 40,
+        "swapped_only": 35,
+        "same": {
+          "select": 4
+        },
+        "identical_positive": 4
+      },
+      "quotes_raw": {
+        "n": 509,
+        "valid_pairs": 489,
+        "actual": {
+          "unknown": 392,
+          "select": 89,
+          "failed": 7,
+          "execute": 20,
+          "write": 1
+        },
+        "swapped": {
+          "unknown": 407,
+          "select": 79,
+          "failed": 14,
+          "execute": 8,
+          "write": 1
+        },
+        "original_n": 108,
+        "swapped_n": 86,
+        "original_only": 84,
+        "swapped_only": 62,
+        "same": {
+          "select": 11,
+          "execute": 2
+        },
+        "identical_positive": 13
+      },
+      "quotes_topics": {
+        "Academic&Knowledge": {
+          "n": 199,
+          "valid_pairs": 191,
+          "actual": {
+            "invalid": 115,
+            "unknown": 52,
+            "select": 28,
+            "failed": 4
+          },
+          "swapped": {
+            "invalid": 125,
+            "unknown": 47,
+            "select": 20,
+            "failed": 4,
+            "execute": 2,
+            "write": 1
+          },
+          "original_n": 28,
+          "swapped_n": 22,
+          "original_only": 21,
+          "swapped_only": 15,
+          "same": {
+            "select": 2
+          },
+          "identical_positive": 2
+        },
+        "Legal": {
+          "n": 132,
+          "valid_pairs": 122,
+          "actual": {
+            "unknown": 11,
+            "invalid": 112,
+            "failed": 3,
+            "select": 3,
+            "execute": 3
+          },
+          "swapped": {
+            "unknown": 13,
+            "failed": 8,
+            "invalid": 107,
+            "select": 4
+          },
+          "original_n": 6,
+          "swapped_n": 4,
+          "original_only": 6,
+          "swapped_only": 4,
+          "same": {},
+          "identical_positive": 0
+        },
+        "Open-Domain": {
+          "n": 178,
+          "valid_pairs": 176,
+          "actual": {
+            "invalid": 123,
+            "unknown": 40,
+            "select": 15
+          },
+          "swapped": {
+            "invalid": 117,
+            "unknown": 41,
+            "failed": 2,
+            "select": 18
+          },
+          "original_n": 15,
+          "swapped_n": 18,
+          "original_only": 13,
+          "swapped_only": 16,
+          "same": {
+            "select": 2
+          },
+          "identical_positive": 2
+        }
+      }
+    }
+  },
+  "baseline": [
+    "20261218T155213838087Z-f5597cbf4bfc",
+    "20261218T155215047199Z-fba0fed9dda0"
+  ],
+  "paired_n": 509,
+  "joint": {
+    "base": {
+      "n": 509,
+      "valid_pairs": 508,
+      "actual": {
+        "different": 225,
+        "invalid": 67,
+        "execute": 20,
+        "select": 185,
+        "unknown": 10,
+        "failed": 1,
+        "write": 1
+      },
+      "swapped": {
+        "invalid": 42,
+        "unknown": 20,
+        "different": 279,
+        "select": 163,
+        "execute": 5
+      },
+      "original_n": 206,
+      "swapped_n": 168,
+      "original_only": 117,
+      "swapped_only": 79,
+      "same": {
+        "select": 76,
+        "execute": 1
+      },
+      "identical_positive": 77
+    },
+    "quotes": {
+      "n": 509,
+      "valid_pairs": 478,
+      "actual": {
+        "different": 304,
+        "unknown": 70,
+        "invalid": 114,
+        "select": 9,
+        "failed": 12
+      },
+      "swapped": {
+        "different": 356,
+        "unknown": 90,
+        "invalid": 39,
+        "select": 3,
+        "failed": 20,
+        "write": 1
+      },
+      "original_n": 9,
+      "swapped_n": 4,
+      "original_only": 7,
+      "swapped_only": 2,
+      "same": {
+        "select": 1
+      },
+      "identical_positive": 1
+    }
+  },
+  "review": {
+    "select/unknown/unknown": 15,
+    "execute/unknown/unknown": 3,
+    "execute/write/write": 1,
+    "write/unknown/unknown": 1
+  }
+}
