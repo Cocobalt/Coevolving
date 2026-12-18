@@ -15,10 +15,11 @@ from evaluation.common import Harness, index_history, load, model_arguments, sav
 from evaluation.memorybench_scoped_20261215.cache import frozen, actor_profile, manager_profile, digest
 from evaluation.memorybench_scoped_20261215.run import online, simulator, active, stats
 from continual_harness import memorybench as mb
+from continual_harness.base_harness import FEEDBACK
 
 MODES = {"A":"scoped_induction_cases","B":"scoped_induction_frozen","C":"scoped_induction",
          "RAG":"scoped_cases","AutoSkill":"scoped_cases","Vanilla":"scoped_cases",
-         "Coevolving":"scoped_induction_coevolving","MemRSI":"scoped_cases"}
+         "Coevolving":FEEDBACK,"MemRSI":"scoped_cases"}
 EXTERNAL = ("AutoSkill","RAG","Vanilla","MemRSI")
 
 
@@ -40,6 +41,13 @@ def counts(h, rows):
             total["supported_methods"] += sum(v["op"]=="support" for v in trace.get("induced",[]))
             total["rejected_methods"] += len(trace.get("rejected_inductions",[]))
             total["method_deliveries"] += bool(trace.get("applied_methods"))
+            if trace.get("base_harness")==FEEDBACK:
+                total["selection_failures"] += bool(trace.get("selection_error"))
+                for edit in trace.get("edits",[]):
+                    total[edit["target"]+"_"+edit["op"]] += 1
+                for key in ("policy_loaded","policy_adopted"):
+                    for ref in trace.get(key,[]):
+                        total[h.store.resolve(ref)["target"]+"_"+key.split("_")[-1]] += 1
     return dict(total)
 
 
@@ -51,7 +59,8 @@ def trace_usage(r):
                 physical_actor=int(not r["cache"]["hit"]), failed=int(tr["status"]!="accepted"),
                 delivered=int(bool(tr.get("delivered_items"))), candidate=int(bool(tr.get("candidate_versions"))),
                 complete=int(bool(tr.get("read_versions"))),task=int(bool(tr.get("delivered_versions"))),
-                method=int(bool(tr.get("applied_methods"))))
+                method=int(bool(tr.get("applied_methods"))), select_error=int(bool(tr.get("selection_error"))),
+                policy_loaded=len(tr.get("policy_loaded",[])),policy_adopted=len(tr.get("policy_adopted",[])))
 
 
 def run(args):
@@ -79,6 +88,7 @@ def run(args):
         args.read_policy=MODES["Coevolving"]
     ap,mp=actor_profile(args),manager_profile(args)
     factory=Harness(args,root,dict(plan=digest(plan),actor=ap,manager=mp,simulator=args.simulator,
+                                    references="task_supplied_v1",
                                     mode="external" if external else "induction",pilot=args.pilot))
     save(root/"plan.json",plan)
     env=simulator(args,factory) if not args.warm_only else None
@@ -247,6 +257,11 @@ def main(*,on_checkpoint=None):
     p.add_argument("--benchmark-root",type=Path,required=True)
     p.add_argument("--plan",type=Path,required=True)
     p.add_argument("--arms",nargs="+",choices=MODES,default=["A","B","C"])
+    p.add_argument("--joint-feedback",action="store_true",
+                   help="Allow joint task and policy edits after comparison in the Coevolving arm")
+    for option in ("memory-policy","context-policy"):
+        p.add_argument("--"+option,choices=("fixed","dynamic"),default="dynamic",
+                       help="Freeze or update the corresponding management rules in Coevolving")
     p.add_argument("--cache-dir",type=Path)
     p.add_argument("--simulator",default="Qwen3-32B")
     p.add_argument("--simulator-url",required=True)
@@ -257,6 +272,8 @@ def main(*,on_checkpoint=None):
     p.add_argument("--initial-only",action="store_true",help="Stop after the cold frozen observation for handoff")
     p.add_argument("--workers",type=int,default=8)
     args=p.parse_args()
+    if args.joint_feedback and args.arms != ["Coevolving"]:
+        p.error("--joint-feedback requires --arms Coevolving")
     if args.resume_arm and (args.resume_arm not in args.arms or load(args.work_dir/"arms.json")!=args.arms):
         p.error("The resumed arm must belong to the recorded run")
     if args.setup_only and any(a not in EXTERNAL for a in args.arms):

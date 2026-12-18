@@ -86,13 +86,16 @@ class ContinualTF:
                  policy_version="legacy-v1", before_root=None, after_decision=None, collect_decisions=False,
                  actor_rendering="evidence", policy_evolution=False, memory_policy="dynamic",
                  context_policy="dynamic", visible_policy_targets=None, base_harness=None, trusted_user_scope=False,
-                 scope_keys=None):
+                 scope_keys=None, joint_feedback=False):
+        from .base_harness import FEEDBACK
+        if joint_feedback and base_harness != FEEDBACK:
+            raise ValueError("Joint feedback requires the feedback harness")
         if base_harness is not None:
             from .base_harness import MODES
             if base_harness not in MODES:
                 raise ValueError("Unknown base harness")
             policy_evolution = True
-            if base_harness.startswith("scoped_"):
+            if base_harness.startswith("scoped_") and base_harness != FEEDBACK:
                 memory_policy = context_policy = "fixed"
                 visible_policy_targets = ()
             if base_harness == "case_rag":
@@ -133,6 +136,7 @@ class ContinualTF:
             manager = GroundedManager if policy_version == "grounded-v2" else Manager
         self.manager = manager(store, manager_chat, actor_counter, limits)
         self.manager.base_harness = base_harness
+        self.manager.joint_feedback = joint_feedback
         keys = dict(scope_keys or {})
         if keys and (not (base_harness or "").startswith("scoped_") or
                      any(k not in (("user", "tenant", "project", "object", "task_object") if base_harness.startswith("scoped_induction") else ("user", "project", "object")) or not isinstance(v, str) or not v.strip()
@@ -178,8 +182,9 @@ class ContinualTF:
                 from .base_harness import SCOPED_PROTOCOL
                 arguments.extend([SCOPED_PROTOCOL, sorted(self.manager.scope_keys.items())])
                 if self.manager.base_harness.startswith("scoped_induction"):
-                    from .base_harness import INDUCTION_PROTOCOL
-                    arguments.extend([INDUCTION_PROTOCOL, self.manager.item_id, self.manager.material_id])
+                    from .base_harness import INDUCTION_PROTOCOL, FEEDBACK, feedback_protocol
+                    protocol = feedback_protocol(self.manager.joint_feedback) if self.manager.base_harness == FEEDBACK else INDUCTION_PROTOCOL
+                    arguments.extend([protocol, self.manager.item_id, self.manager.material_id])
         if getattr(self.manager, "policy_evolution", False):
             from .coevolution import PROTOCOL
             arguments = [*arguments, PROTOCOL, self.manager.memory_policy, self.manager.context_policy,
@@ -349,7 +354,8 @@ class ContinualTF:
                     "reads": [dict(tool=s["tool"], returned_refs=s.get("returned_refs", []))
                               for s in last.get("steps", []) if s.get("charged_calls")],
                     "lineage": last.get("delivery_lineage", [])}
-                if self.manager.base_harness == "scoped_induction_coevolving":
+                from .base_harness import COEVOLVING, FEEDBACK
+                if self.manager.base_harness in (COEVOLVING, FEEDBACK):
                     receipt["method_uses"] = last.get("method_uses", [])
                     receipt["read_evidence"] = last.get("read_refs", [])
                     receipt["selected_refs"] = [x["ref"] for x in last.get("delivered_items", []) if "ref" in x]
@@ -738,12 +744,12 @@ class MManager(ContinualTF):
                  before_root=None, after_decision=None, collect_decisions=False, actor_rendering="evidence",
                  feedback_gate=True, policy_evolution=False, memory_policy="dynamic",
                  context_policy="dynamic", visible_policy_targets=None, base_harness=None, trusted_user_scope=False,
-                 scope_keys=None):
+                 scope_keys=None, joint_feedback=False):
         super().__init__(store, manager_chat, actor_chat, actor_counter, limits=limits,
                          policy_version=CURRENT_POLICY, before_root=before_root,
                          after_decision=after_decision, collect_decisions=collect_decisions,
                          actor_rendering=actor_rendering, policy_evolution=policy_evolution,
                          memory_policy=memory_policy, context_policy=context_policy,
                          visible_policy_targets=visible_policy_targets, base_harness=base_harness,
-                         trusted_user_scope=trusted_user_scope, scope_keys=scope_keys)
+                         trusted_user_scope=trusted_user_scope, scope_keys=scope_keys, joint_feedback=joint_feedback)
         self.manager.feedback_gate = feedback_gate and not self.manager.policy_evolution

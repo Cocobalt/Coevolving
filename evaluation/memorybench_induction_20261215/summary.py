@@ -88,7 +88,7 @@ class Provenance:
             "SELECT id,request FROM events WHERE role IN ('user','assistant','system','tool')")}
         self.direct = {}
         self.methods = set()
-        for mid,v,b,sources in db.execute("SELECT id,version,binding,sources FROM memories"):
+        for mid,v,b,sources in db.execute("SELECT id,version,binding,sources FROM memories WHERE target='task'"):
             ref = f"m{mid}@{v}"
             self.direct[ref] = json.loads(sources)
             if b and json.loads(b)["scope"]=="logical":

@@ -76,7 +76,7 @@ class Reader:
             query = next(x["text"] for x in reversed(req) if x["role"]=="user")
             q = m.counter.clip(query,384)
             docs = []
-            if self.name!="Vanilla" or m.static_material:
+            if m.static_material:
                 docs = s.search_references(q,exclude_events=exclude)
                 stage.charge("search",target="reference",returned_refs=[x["ref"] for x in docs])
             hits = list(docs)

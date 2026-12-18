@@ -193,10 +193,11 @@ class _Bank:
     def prepare(self, stage, observed):
         req = observed["request"]
         text = next(x["text"] for x in reversed(req) if x["role"] == "user")
-        docs = self.m.store.search_references(self.m.counter.clip(text, 384),
-                                               exclude_events=[x["ref"] for x in req])
+        docs = (self.m.store.search_references(self.m.counter.clip(text, 384),
+                    exclude_events=[x["ref"] for x in req]) if self.m.static_material else [])
         candidates = [x["ref"] for x in docs]
-        stage.charge("search", target="reference", returned_refs=candidates)
+        if self.m.static_material:
+            stage.charge("search", target="reference", returned_refs=candidates)
         ids = self.rank(text)
         refs = [self.ref(i) for i in ids]
         stage.charge("search", target="memrsi", returned_refs=refs)

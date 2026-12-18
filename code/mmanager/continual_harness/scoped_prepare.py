@@ -51,10 +51,12 @@ def _candidates(stage, request, plan, eligible):
     exclude = [r["ref"] for r in request]
     q, rule_q = plan["case_query"].strip(), plan["rule_query"].strip()
     refs, cases, tasks = [], [], []
-    if stage.read_left and stage.tools_left and q and store.db.execute(
+    if getattr(manager,"static_material",True) and stage.read_left and stage.tools_left and q and store.db.execute(
             "SELECT 1 FROM reference_fts LIMIT 1").fetchone():
-        refs = store.search_references(q, exclude_events=exclude)
-        stage.charge("search", target="reference", query=q, returned_refs=[h["ref"] for h in refs])
+        source_query = (manager.counter.clip(next(x["text"] for x in reversed(request) if x["role"]=="user"),384)
+                        if hasattr(manager,"static_material") else q)
+        refs = store.search_references(source_query, exclude_events=exclude)
+        stage.charge("search", target="reference", query=source_query, returned_refs=[h["ref"] for h in refs])
     if stage.read_left and stage.tools_left and q:
         cases = store.search_archive(q, exclude_events=exclude, interactions_only=True,
                                      scope_keys=manager.scope_keys)

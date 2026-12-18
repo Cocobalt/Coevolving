@@ -254,7 +254,10 @@ def prepare(stage, observed):
                  read_cases=[], read_refs=[], read_versions=[], approved_versions=[],
                  delivered_versions=[], indirect_versions=[], delivered_items=[], delivery_review=[])
     if stage.scoped:
-        if manager.base_harness == "scoped_induction_coevolving":
+        from .base_harness import FEEDBACK
+        if manager.base_harness == FEEDBACK:
+            from .feedback_prepare import select
+        elif manager.base_harness == "scoped_induction_coevolving":
             from .coevolving_prepare import select
         else:
             from .scoped_prepare import select

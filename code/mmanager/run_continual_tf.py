@@ -25,6 +25,7 @@ from continual_harness import ContinualTF, Feedback, Limits, Store
 from continual_harness.clients import Endpoints
 from continual_harness.coevolution import PROTOCOL as EVOLUTION_PROTOCOL
 from continual_harness.base_harness import MODES, PROTOCOL as BASE_PROTOCOL, SCOPED_MODES, SCOPED_PROTOCOL
+from continual_harness.base_harness import FEEDBACK, feedback_protocol
 from continual_harness.policy import CURRENT_POLICY, POLICY_VERSIONS
 from continual_harness import memorybench as mb
 from continual_harness.storage import compact
@@ -48,13 +49,15 @@ class ServiceParser(argparse.ArgumentParser):
         options = super().parse_args(args, namespace)
         if options.command == "export":
             return options
+        if options.joint_feedback and options.base_harness != FEEDBACK:
+            self.error("--joint-feedback requires --base-harness " + FEEDBACK)
         if options.trusted_user_scope and (not options.base_harness or options.command != "stream"):
             self.error("--trusted-user-scope is for isolated single-user base-harness streams")
         if options.base_harness:
-            if options.policy_evolution or options.memory_policy or options.context_policy:
+            if options.policy_evolution or (options.base_harness != FEEDBACK and (options.memory_policy or options.context_policy)):
                 self.error("Use --base-harness alone to select a matched base protocol")
             options.policy_evolution = True
-            if options.base_harness in SCOPED_MODES:
+            if options.base_harness in SCOPED_MODES and options.base_harness != FEEDBACK:
                 options.memory_policy = options.context_policy = "fixed"
         if options.policy_evolution:
             if options.policy_version != CURRENT_POLICY:
@@ -98,6 +101,8 @@ def parser(default_policy="legacy-v1"):
     common.add_argument("--policy-evolution", action="store_true",
                         help="Use one formal answer, memory-first Update and feedback-driven management policies")
     common.add_argument("--base-harness", choices=MODES, help="Feedback cases with or without persistent edits")
+    common.add_argument("--joint-feedback", action="store_true",
+                        help="Allow task and policy revisions after comparing the feedback with prior cases")
     common.add_argument("--trusted-user-scope", action="store_true",
                         help="Only use when all requests in this isolated stream belong to the same verified user")
     common.add_argument("--memory-policy", choices=("fixed", "dynamic"),
@@ -178,8 +183,12 @@ def run_benchmark(args, dataset, train, test, open_harness, simulator):
             readout_dir = run_dir / "readout" / f"memory-{args.memory_policy}_context-{args.context_policy}"
             if args.base_harness:
                 revision = SCOPED_PROTOCOL if args.base_harness in SCOPED_MODES else BASE_PROTOCOL
+                if args.base_harness == FEEDBACK:
+                    revision = feedback_protocol(args.joint_feedback)
                 read_protocol.update(revision=revision, base_harness=args.base_harness)
                 readout_dir = run_dir / "readout" / revision / args.base_harness
+                if args.base_harness == FEEDBACK:
+                    readout_dir /= f"memory-{args.memory_policy}_context-{args.context_policy}"
     identity = {"dataset": args.dataset, "mode": args.mode, "data": str(args.data_root.resolve()),
                 "seed": args.seed, "train": train, "test": test,
                 "feedback_model": args.feedback_model if args.mode == "online" else None}
@@ -365,6 +374,10 @@ def main(default_policy="legacy-v1"):
         if args.base_harness:
             strategy.update(base_harness=args.base_harness, trusted_user_scope=args.trusted_user_scope)
         revision = SCOPED_PROTOCOL if args.base_harness in SCOPED_MODES else BASE_PROTOCOL
+        if args.base_harness == FEEDBACK:
+            revision = feedback_protocol(args.joint_feedback)
+            if args.joint_feedback:
+                strategy["joint_feedback"] = True
         config.update(strategy, evolution_protocol=revision if args.base_harness else EVOLUTION_PROTOCOL)
 
     @contextmanager

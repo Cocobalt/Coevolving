@@ -10,7 +10,16 @@ PROTOCOL = "feedback_case_base_v1"
 SCOPED_PROTOCOL = "scoped_rules_v1"
 INDUCTION_PROTOCOL = "feedback_induction_v2"
 COEVOLVING = "scoped_induction_coevolving"
-INDUCTION_MODES = ("scoped_induction_cases", "scoped_induction_frozen", "scoped_induction", COEVOLVING)
+FEEDBACK = "scoped_induction_feedback"
+FEEDBACK_PROTOCOL = "feedback_semantic_v2"
+JOINT_FEEDBACK_PROTOCOL = "feedback_joint_v1"
+
+
+def feedback_protocol(joint):
+    return JOINT_FEEDBACK_PROTOCOL if joint else FEEDBACK_PROTOCOL
+
+
+INDUCTION_MODES = ("scoped_induction_cases", "scoped_induction_frozen", "scoped_induction", COEVOLVING, FEEDBACK)
 SCOPED_MODES = ("scoped_cases", "scoped_frozen", "scoped_tf", *INDUCTION_MODES)
 MODES = ("base_tf", "case_rag", *SCOPED_MODES)
 
@@ -25,6 +34,8 @@ class Stage:
         self.scoped = manager.base_harness in SCOPED_MODES
         self.induction = manager.base_harness in INDUCTION_MODES
         self.trace["evolution_protocol"] = INDUCTION_PROTOCOL if self.induction else SCOPED_PROTOCOL if self.scoped else PROTOCOL
+        if manager.base_harness == FEEDBACK:
+            self.trace["evolution_protocol"] = feedback_protocol(manager.joint_feedback)
         self.pages = []
 
     @property
@@ -63,8 +74,8 @@ class Stage:
         if limit <= 0:
             raise InvalidAction("Stage generation budget exhausted")
         budget = dict(tools=self.tools_left, read=self.read_left, output=self.output_left, this_call=limit)
-        messages = [{"role":"system", "content":system},
-                    {"role":"user", "content":compact({**payload, "budget":budget})}]
+        user = payload if isinstance(payload, str) else compact({**payload, "budget":budget})
+        messages = [{"role":"system", "content":system}, {"role":"user", "content":user}]
         reply = self.manager.chat(messages, limit, response_schema=schema)
         raw = reply.text or ""
         cost = max(self.manager.counter.count(raw), reply.output_tokens)
@@ -102,6 +113,9 @@ def decide(manager, role, observed, previous_view, previous_text):
             trace.update(status="accepted", outcome="no_linked_feedback")
         elif not (observed["feedback"].get("text") or "").strip():
             trace.update(status="accepted", outcome="implicit_outcome_only")
+        elif manager.base_harness == FEEDBACK:
+            from .feedback_update import update
+            update(stage, observed, joint=manager.joint_feedback)
         else:
             if stage.induction:
                 from .induction import update

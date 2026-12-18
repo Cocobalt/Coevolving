@@ -7,9 +7,9 @@ from .policy import _array, _object, _refs
 from .scoped_update import (CHANGE, TEXT, _generic, _related, _support, interpret,
                             norm, validate_binding)
 from .storage import InvalidAction, compact
-from .base_harness import COEVOLVING
+from .base_harness import COEVOLVING, FEEDBACK
 
-WRITERS = ("scoped_induction", COEVOLVING)
+WRITERS = ("scoped_induction", COEVOLVING, FEEDBACK)
 CHECK = ". Check against the current input. "
 EVIDENCE_FEEDBACK = """
 The decision record distinguishes a method used to select evidence from one whose text
@@ -155,6 +155,13 @@ def _cases(stage, observed, changes, trigger):
               c["intent"] in ("requirement", "correction", "repetition")]
     if not changes and not tr.get("unsupported") and need and tr.get("signal")=="critique" and not _generic(user):
         proofs = [_support(trigger,user)]
+    return case_page(stage, observed, need, proofs, trigger)
+
+
+def case_page(stage, observed, need, proofs, trigger):
+    """Index original evidence and present independent cases within the remaining budget."""
+    m, tr = stage.manager, stage.trace
+    store = m.store
     proofs = list(dict.fromkeys(proofs))
     item, material = _identity(m, observed)
     scope = protected(m)

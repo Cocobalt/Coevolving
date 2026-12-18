@@ -15,7 +15,7 @@ from continual_harness import Limits, MManager, Store
 from continual_harness.clients import Endpoints
 from continual_harness.coevolution import PROTOCOL as EVOLUTION_PROTOCOL
 from continual_harness.base_harness import MODES as BASE_MODES, PROTOCOL as BASE_PROTOCOL, SCOPED_MODES, SCOPED_PROTOCOL
-from continual_harness.base_harness import INDUCTION_MODES, INDUCTION_PROTOCOL
+from continual_harness.base_harness import INDUCTION_MODES, INDUCTION_PROTOCOL, FEEDBACK, feedback_protocol
 from continual_harness.policy import CURRENT_POLICY
 from continual_harness.storage import compact
 
@@ -75,6 +75,13 @@ class Harness:
             self.policy_options = dict(base_harness=args.read_policy)
             protocol = (INDUCTION_PROTOCOL if args.read_policy in INDUCTION_MODES else
                         SCOPED_PROTOCOL if args.read_policy in SCOPED_MODES else BASE_PROTOCOL)
+            if args.read_policy == FEEDBACK:
+                joint = getattr(args, "joint_feedback", False)
+                protocol = feedback_protocol(joint)
+                if joint:
+                    self.policy_options["joint_feedback"] = True
+                self.policy_options.update(memory_policy=getattr(args,"memory_policy","dynamic"),
+                                           context_policy=getattr(args,"context_policy","dynamic"))
         self.limits = Limits(answers=1) if self.policy_options else Limits()
         self.identity = dict(policy=CURRENT_POLICY, manager=args.manager_model, actor=args.actor_model,
                              embedding=args.embedding_model, revision=args.model_revision, limits=asdict(self.limits),

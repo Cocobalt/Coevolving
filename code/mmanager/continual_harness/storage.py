@@ -10,8 +10,6 @@ import sqlite3
 import time
 from pathlib import Path
 
-import numpy as np
-
 
 def compact(value):
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
@@ -253,6 +251,7 @@ class Store:
             AND (? IS NULL OR s.keys=?) AND z.feedback NOT IN (SELECT feedback FROM task_control_events)
             ORDER BY z.feedback DESC""",
             (compact(dict(sorted(protected.items()))), before or 2**62, item, material, before, exact_scope, exact_scope))
+        import numpy as np
         ranked = []
         vec = None
         for r in rows:
@@ -296,7 +295,7 @@ class Store:
         try:
             self.db.execute("INSERT OR IGNORE INTO revoked_evidence VALUES(?,?,?,?)", (event,lo,hi,reason))
             candidates = list(self.db.execute("""SELECT DISTINCT 'm'||m.id||'@'||m.version
-                FROM memories m,json_each(m.sources) s WHERE m.active AND m.target='task'
+                FROM memories m,json_each(m.sources) s WHERE m.active
                 AND (s.value=? OR s.value GLOB ?)""", (f"e{event}", f"e{event}:*")))
             for (version,) in candidates:
                 sources = self.resolve(version)["sources"]
@@ -499,6 +498,8 @@ class Store:
                             [(r, number, r in adopted) for r in trace.get("policy_loaded", [])
                              if isinstance(r, str) and MEMORY.fullmatch(r)])
         refs = set()
+        if trace.get("status")=="accepted" and trace.get("base_harness")=="scoped_induction_feedback":
+            refs.update(trace.get("selection_methods", []))
         for item in trace.get("selected", []):
             if isinstance(item, dict):
                 refs.update(r for r in [item.get("ref"), *item.get("sources", [])]
@@ -671,6 +672,7 @@ class Store:
                        "linked_feedback":"observed" if feedback_rows else "not_observed"}
 
     def _vectors(self, texts):
+        import numpy as np
         vectors = np.asarray(self.embed(texts), dtype=np.float32)
         if vectors.ndim != 2 or len(vectors) != len(texts):
             raise ValueError("Embedding endpoint returned an invalid batch")
@@ -770,6 +772,7 @@ class Store:
                 (expr, *excluded))]
         self.index_vectors(target, exclude_events=exclude_events, primary_evidence=primary_evidence,
                            memory_target=memory_target, public_only=public_only)
+        import numpy as np
         query_vector = self._vectors([query])[0]
         dense = []
         cursor = self.db.execute("SELECT ref,vector FROM docs d WHERE target=?" + omit, args)
@@ -912,7 +915,14 @@ class Store:
                     old_target = previous.get("target", "task")
                     if previous.get("binding") != item.get("binding"):
                         raise InvalidAction("A revision must preserve the bound rule identity")
-                if scoped:
+                if scoped == "compact":
+                    binding = item.get("binding")
+                    if (not binding or set(binding) != {"scope", "keys"}
+                            or binding["scope"] not in ("case", "logical")
+                            or not isinstance(binding["keys"], dict)
+                            or (binding["scope"] == "case") != bool(binding["keys"].get("task_object"))):
+                        raise InvalidAction("Invalid compact identity")
+                elif scoped:
                     from .scoped_update import validate_binding
                     validate_binding(item.get("binding"))
                 target = item.get("target", old_target or "task")
