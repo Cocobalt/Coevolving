@@ -137,6 +137,13 @@ class Store:
                 self.db.execute("ALTER TABLE memories ADD COLUMN binding TEXT")
             self.db.execute("CREATE TABLE IF NOT EXISTS request_scope (request TEXT PRIMARY KEY, keys TEXT)")
             self.db.execute("CREATE TABLE IF NOT EXISTS task_control_events (feedback INTEGER PRIMARY KEY)")
+            self.db.execute("""CREATE TABLE IF NOT EXISTS learning_cases (
+                feedback INTEGER PRIMARY KEY, boundary TEXT, item TEXT, material TEXT,
+                need TEXT, proofs TEXT, vector BLOB)""")
+            self.db.execute("CREATE INDEX IF NOT EXISTS learning_scope ON learning_cases(boundary,feedback)")
+            self.db.execute("""CREATE TABLE IF NOT EXISTS revoked_evidence (
+                event INTEGER, lo INTEGER, hi INTEGER, reason TEXT, PRIMARY KEY(event,lo,hi))""")
+            self.db.execute("CREATE TABLE IF NOT EXISTS review_pending (ref TEXT PRIMARY KEY, reason TEXT)")
             # IDF and average document length must depend on the reference collection alone.
             if not self.db.execute("SELECT 1 FROM sqlite_master WHERE name='interaction_fts'").fetchone():
                 self.db.execute("CREATE VIRTUAL TABLE interaction_fts USING fts5(ref UNINDEXED, terms)")
@@ -223,6 +230,92 @@ class Store:
                     answer_ref=f"e{row['answer']}", feedback_ref=f"e{row['feedback']}",
                     input_link_status=row["input_link_status"], available_from=row["available_from"],
                     prepare_ref=row["prepare_ref"])
+
+    def index_learning_case(self, feedback, need, proofs, protected, item, material):
+        """A need is a search key. Only real event spans can become evidence."""
+        case = self.feedback_case(feedback)
+        if not case or not need.strip():
+            return False
+        if any(not EVENT.fullmatch(p) or p.partition(":")[0] != feedback or ":" not in p for p in proofs):
+            raise InvalidAction("Invalid learning-case citation")
+        vector = self._vectors([need])[0].tobytes()
+        self.db.execute("INSERT INTO learning_cases VALUES(?,?,?,?,?,?,?)",
+                        (int(feedback[1:]), compact(dict(sorted(protected.items()))), item, material,
+                         need, compact(proofs), vector))
+        return True
+
+    def learning_hits(self, query, protected, *, before=None, item="", material="", exact_scope=None, limit=8):
+        """Search the need index inside the authorized partition before any top-k cut."""
+        rows = self.db.execute("""SELECT z.* FROM learning_cases z
+            JOIN events e ON e.id=z.feedback JOIN request_scope s ON s.request=e.request
+            WHERE z.boundary=? AND z.feedback<? AND z.item<>? AND z.material<>?
+            AND (? IS NULL OR z.proofs<>'[]')
+            AND (? IS NULL OR s.keys=?) AND z.feedback NOT IN (SELECT feedback FROM task_control_events)
+            ORDER BY z.feedback DESC""",
+            (compact(dict(sorted(protected.items()))), before or 2**62, item, material, before, exact_scope, exact_scope))
+        ranked = []
+        vec = None
+        for r in rows:
+            if vec is None:
+                vec = self._vectors([query])[0]
+            score = float(np.frombuffer(r["vector"], dtype=np.float32) @ vec)
+            ranked.append((score, r))
+        items, materials, hits = set(), set(), []
+        for score, row in sorted(ranked, key=lambda pair: -pair[0]):
+            if row["item"] in items or row["material"] in materials:
+                continue
+            case = self.feedback_case("e"+str(row["feedback"]))
+            if not case or not self.case_visible(case):
+                continue
+            hits.append((case, row, score))
+            items.add(row["item"])
+            materials.add(row["material"])
+            if len(hits) >= limit:
+                break
+        return hits
+
+    def withdrawn(self, ref):
+        ev = EVENT.fullmatch(ref)
+        if not ev:
+            return False
+        return self.db.execute("SELECT 1 FROM revoked_evidence WHERE event=? AND lo<? AND hi>? LIMIT 1",
+                               (int(ev[1]), int(ev[3] or 2**62), int(ev[2] or 0))).fetchone() is not None
+
+    def case_visible(self, case):
+        return all(not self.withdrawn(r) for r in [*case["input_refs"], case["answer_ref"], case["feedback_ref"]])
+
+    def invalidate_source(self, ref, reason):
+        """Trusted archive operation. Keep original text, block every overlapping dependency immediately."""
+        if not EVENT.fullmatch(ref) or not reason.strip():
+            raise InvalidAction("A source withdrawal requires an event or fragment and a reason")
+        self.resolve(ref)
+        ev = EVENT.fullmatch(ref)
+        event, lo, hi = int(ev[1]), int(ev[2] or 0), int(ev[3] or 2**62)
+        self.db.execute("SAVEPOINT revoke_source")
+        affected = []
+        try:
+            self.db.execute("INSERT OR IGNORE INTO revoked_evidence VALUES(?,?,?,?)", (event,lo,hi,reason))
+            candidates = list(self.db.execute("""SELECT DISTINCT 'm'||m.id||'@'||m.version
+                FROM memories m,json_each(m.sources) s WHERE m.active AND m.target='task'
+                AND (s.value=? OR s.value GLOB ?)""", (f"e{event}", f"e{event}:*")))
+            for (version,) in candidates:
+                sources = self.resolve(version)["sources"]
+                left = [s for s in sources if not self.withdrawn(s)]
+                if len(left) == len(sources):
+                    continue
+                affected.append(version)
+                if not left:
+                    self._retire(version)
+                else:
+                    self.db.execute("INSERT OR REPLACE INTO review_pending VALUES(?,?)", (version, reason))
+                    self.db.execute("DELETE FROM task_feedback_sources WHERE memory_ref=?", (version,))
+            self._usage_key += 1
+        except BaseException:
+            self.db.execute("ROLLBACK TO revoke_source")
+            raise
+        finally:
+            self.db.execute("RELEASE revoke_source")
+        return affected
 
     def _index_task_feedback(self, ref, sources):
         self.db.executemany("""
@@ -379,6 +472,8 @@ class Store:
             return False
         memory = MEMORY.fullmatch(ref)
         if memory:
+            if public_only and self.db.execute("SELECT 1 FROM review_pending WHERE ref=?", (ref,)).fetchone():
+                return False
             if public_only and memory_target is None:
                 memory_target = "task"
             guard = " AND " + PUBLIC_TASK_SOURCES if public_only and memory_target == "task" else ""
@@ -390,7 +485,7 @@ class Store:
         if not event:
             return False
         row = self.db.execute("SELECT role FROM events WHERE id=?", (event[1],)).fetchone()
-        return bool(row and (not public_only or row["role"] in PUBLIC_ROLES))
+        return bool(row and (not public_only or (row["role"] in PUBLIC_ROLES and not self.withdrawn(ref))))
 
     def _index_decision(self, number, body):
         try:
@@ -644,6 +739,11 @@ class Store:
         if allowed_versions is not None:
             omit += " AND d.ref IN (SELECT value FROM json_each(?))"
             excluded += (compact(sorted(allowed_versions)),)
+        if public_only and self.db.execute("SELECT 1 FROM revoked_evidence LIMIT 1").fetchone():
+            if target == "memory":
+                omit += " AND d.ref NOT IN (SELECT ref FROM review_pending)"
+            else:
+                omit += " AND NOT EXISTS (SELECT 1 FROM revoked_evidence r WHERE r.event=d.event AND r.lo<d.hi AND r.hi>d.lo)"
         if channel in ("reference", "interaction"):
             op = "IN" if channel == "reference" else "NOT IN"
             omit += f" AND d.event {op} (SELECT id FROM events WHERE kind='corpus')"
@@ -680,9 +780,9 @@ class Store:
             dense.sort(key=lambda v: (-v[0], v[1]))
             del dense[20:]
         fusion = defaultdict(float)
-        for ranking in (sparse, [ref for _, ref in dense]):
+        for weight, ranking in ((getattr(self, "sparse_weight", 1.0), sparse), (1., [ref for _, ref in dense])):
             for rank, ref in enumerate(ranking, 1):
-                fusion[ref] += 1 / (60 + rank)
+                fusion[ref] += weight / (60 + rank)
         return sorted(fusion.items(), key=lambda pair: (-pair[1], pair[0]))
 
     def search(self, query, target, *, exclude_events=(), primary_evidence=False, memory_target=None,
@@ -733,6 +833,8 @@ class Store:
                 if feedback_id in best:
                     continue
                 related = case or self.feedback_case(f"e{feedback_id}")
+                if not self.case_visible(related):
+                    continue
                 if any(int(r[1:]) in excluded for r in
                        [*related["input_refs"], related["answer_ref"], related["feedback_ref"]]):
                     continue
@@ -847,6 +949,8 @@ class Store:
                     if not EVENT.fullmatch(source):
                         raise InvalidAction("Memory citations must point to original events or spans")
                     self.resolve(source)
+                    if scoped and self.withdrawn(source):
+                        raise InvalidAction("Revoked evidence cannot support a rule")
                 if "ref" in item:
                     ref = item["ref"]
                     known(ref)
@@ -856,7 +960,7 @@ class Store:
                     if preserve_unchanged_sources:
                         old = self.resolve(ref)
                         unchanged = item["condition"] == old["condition"] and item["content"] == old["content"]
-                        if unchanged:
+                        if unchanged and not self.db.execute("SELECT 1 FROM review_pending WHERE ref=?", (ref,)).fetchone():
                             sources = list(dict.fromkeys(old["sources"] + sources))
                         if "withdraw" in item:
                             withdrawal = item["withdraw"]
@@ -916,6 +1020,7 @@ class Store:
         row = self.db.execute("UPDATE memories SET active=0 WHERE id=? AND version=? AND active=1", (mid, version))
         if row.rowcount != 1:
             raise RecoverableAction(f"Stale or inactive memory {ref}")
+        self.db.execute("DELETE FROM review_pending WHERE ref=?", (ref,))
         self.db.execute("DELETE FROM memory_fts WHERE ref=?", (ref,))
         self.db.execute("DELETE FROM task_feedback_sources WHERE memory_ref=?", (ref,))
         self.db.execute("DELETE FROM docs WHERE ref=?", (ref,))

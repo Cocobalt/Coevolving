@@ -285,7 +285,8 @@ class PolicyCycle:
         return self.manager.store.patch(edits, action["memory"]["retire_ids"],
             lambda r: require_known(r, readable | self.records.keys()), self.manager.limits.memory,
             expand_sources=True, preserve_unchanged_sources=True, writable_targets=self.writable,
-            scoped=getattr(self.manager, "base_harness", None) == "scoped_tf")
+            scoped=getattr(self.manager, "base_harness", None) in (
+                "scoped_tf", "scoped_induction", "scoped_induction_coevolving"))
 
     def adoption(self, action, readable):
         uses = action["adopted_policies"]

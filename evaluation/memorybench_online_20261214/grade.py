@@ -8,7 +8,7 @@ from pathlib import Path
 import httpx
 
 from evaluation.common import ROOT, load, save
-from evaluation.score_memorybench import MODEL, BlindJudge, JudgeUnavailable, official_evaluators, valid, judge_key, judge_profile
+from evaluation.score_memorybench import MODEL, BatchLimit, BlindJudge, JudgeUnavailable, official_evaluators, valid, judge_key, judge_profile
 
 
 class CheckedJudge(BlindJudge):
@@ -47,7 +47,7 @@ def records(args):
                 yield p.parent.parent.name + "/" + p.parent.name, r["dataset"], r["test_idx"], r["response"]
 
 
-def main():
+def main(argv=None, *, api_key=None):
     parser = argparse.ArgumentParser(description=__doc__)
     src = parser.add_mutually_exclusive_group(required=True)
     src.add_argument("--work-dir", type=Path)
@@ -56,17 +56,28 @@ def main():
     parser.add_argument("--step", type=int, nargs="+")
     parser.add_argument("--dataset", nargs="+")
     parser.add_argument("--judge-revision", default="")
-    parser.add_argument("--local-27b", action="store_true",
-                        help="Qwen3.5-27B with seed 42 and an 8192-token minimum, retry at 16384 on truncation")
+    protocol = parser.add_mutually_exclusive_group()
+    protocol.add_argument("--local-27b", action="store_true",
+                          help="Qwen3.5-27B with seed 42 and an 8192-token minimum, retry at 16384 on truncation")
+    protocol.add_argument("--aihub", action="store_true",
+                          help="DeepSeek V4 Flash via AIHub standard chat, reasoning disabled")
     parser.add_argument("--data-revision", default="balanced")
     parser.add_argument("--judge-code", type=Path, default=ROOT / "benchmarks/MemoryBench/judge")
     parser.add_argument("--data-root", type=Path, default=ROOT / "benchmarks/MemoryBench/balanced")
     parser.add_argument("--output", required=True, type=Path)
-    parser.add_argument("--model", default=MODEL)
+    parser.add_argument("--model")
     parser.add_argument("--base-url", default=os.environ.get("EVALUATE_BASE_URL"))
     parser.add_argument("--prompt-mode", default="upstream", choices=("last-user", "upstream"))
     parser.add_argument("--workers", type=int, default=12)
-    args = parser.parse_args()
+    parser.add_argument("--record-filtered", action="store_true",
+                        help="Keep AIHub policy refusals separate from valid judgments")
+    parser.add_argument("--rpm",type=int)
+    parser.add_argument("--tpm",type=int)
+    args = parser.parse_args(argv)
+    if args.model is None:
+        args.model = "deepseek-v4-flash" if args.aihub else MODEL
+    if args.aihub and args.model != "deepseek-v4-flash":
+        parser.error("--aihub requires --model deepseek-v4-flash")
     if not args.base_url:
         parser.error("Set EVALUATE_BASE_URL or --base-url")
     if args.step and not args.work_dir:
@@ -88,11 +99,15 @@ def main():
         digest = hashlib.sha256(text.encode()).hexdigest()
         unique[name, idx, digest] = text
         slots.append((arm, (name, idx, digest)))
-    token = os.environ.get("EVALUATE_API_KEY")
+    token = api_key if api_key is not None else os.environ.get("EVALUATE_API_KEY")
     headers = {"Authorization": "Bearer " + token} if token else {}
     with httpx.Client(headers=headers, timeout=1200 if args.local_27b else 120, trust_env=False) as client:
-        judge = CheckedJudge(client, args.base_url, args.model)
+        judge = CheckedJudge(client, args.base_url, args.model, aihub=args.aihub)
         judge.local_27b = args.local_27b
+        if args.aihub:
+            judge.usage_path = root / "judge_usage.jsonl"
+            if args.rpm and args.tpm:
+                judge.limit = BatchLimit(args.rpm,args.tpm)
         datasets = official_evaluators(args, judge, sorted({k[0] for k in unique}))
 
         def evaluate(k):
@@ -106,7 +121,16 @@ def main():
                 result = load(path)
                 if result["answer_sha256"] == digest and valid(result["score"]):
                     return result["score"]
-            metrics = ds.evaluate_single(prompt, data["info"], unique[k])
+            marker = root / "unavailable" / name / str(idx) / (fingerprint + ".json")
+            if args.record_filtered and args.aihub and marker.exists():
+                return None
+            try:
+                metrics = ds.evaluate_single(prompt, data["info"], unique[k])
+            except JudgeUnavailable as exc:
+                if not (args.record_filtered and args.aihub and str(exc) == "AIHub HTTP 400 gateway 3007"):
+                    raise
+                save(marker, dict(answer_sha256=digest, code=3007))
+                return None
             score = metrics.get("llm_judge_score")
             if (not valid(score) or ds._contains_judge_error(metrics) or metrics.get("semantic_alignment_error")
                     or metrics.get("judge_reason", "").startswith("Judge failed") or (name == "NFCats" and score == 0)):
@@ -116,11 +140,17 @@ def main():
 
         with ThreadPoolExecutor(max_workers=args.workers) as pool:
             scores = dict(zip(unique, pool.map(evaluate, unique), strict=True))
-    result = [dict(arm=arm, dataset=k[0], test_idx=k[1], score=scores[k]) for arm, k in slots]
+    result = [dict(arm=arm, dataset=k[0], test_idx=k[1], score=scores[k])
+              for arm, k in slots if scores[k] is not None]
     suffix = "" if not (args.dataset or args.step) else "_" + hashlib.sha256(
         repr((args.dataset,args.step, [v[0] for v in slots])).encode()).hexdigest()[:12]
+    if args.record_filtered:
+        missing = [dict(arm=arm, dataset=k[0], test_idx=k[1], code=3007)
+                   for arm, k in slots if scores[k] is None]
+        save(root / ("filtered" + suffix + ".json"), missing)
+        print(len(missing), "filtered slots excluded")
     save(root / ("scores" + suffix + ".json"), result)
-    print(len(result), "scores from", len(unique), "distinct question/answer pairs")
+    print(len(result), "scores from", sum(s is not None for s in scores.values()), "distinct question/answer pairs")
 
 
 if __name__ == "__main__":

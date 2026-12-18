@@ -254,7 +254,10 @@ def prepare(stage, observed):
                  read_cases=[], read_refs=[], read_versions=[], approved_versions=[],
                  delivered_versions=[], indirect_versions=[], delivered_items=[], delivery_review=[])
     if stage.scoped:
-        from .scoped_prepare import select
+        if manager.base_harness == "scoped_induction_coevolving":
+            from .coevolving_prepare import select
+        else:
+            from .scoped_prepare import select
         return select(stage, observed["request"])
     context = dict(request=observed["request"], trusted_user_scope=manager.trusted_user_scope,
                    stage_policy=stage.pages)

@@ -72,7 +72,7 @@ def validate_binding(b):
     if (not isinstance(b, dict) or set(b) != {"scope", "keys", "object", "field", "local"}
             or b["scope"] not in ("case", "logical", "personal") or not b["field"]
             or not isinstance(b["keys"], dict)
-            or (b["scope"] == "case" and not (b["object"] or b["local"] or b["keys"].get("object")))):
+            or (b["scope"] == "case" and not (b["object"] or b["local"] or b["keys"].get("object") or b["keys"].get("task_object")))):
         raise InvalidAction("Missing or ambiguous rule binding")
 
 
@@ -123,9 +123,13 @@ def interpret(stage, observed, feedback):
     if _generic(user):
         return {}
     manager = stage.manager
-    raw = stage.call("interpret", INTERPRET,
-                     dict(interaction=observed, trusted_single_user=manager.trusted_user_scope),
-                     _object(dict(changes=_array(CHANGE))), max_tokens=stage.output_left // 2)
+    if stage.induction:
+        from .induction import extract
+        raw = extract(stage, observed)
+    else:
+        raw = stage.call("interpret", INTERPRET,
+                         dict(interaction=observed, trusted_single_user=manager.trusted_user_scope),
+                         _object(dict(changes=_array(CHANGE))), max_tokens=stage.output_left // 2)
     request = "\n".join(r["text"] for r in observed["request"] if r["role"] == "user")
     accepted = {}
     stage.trace["multiple_claims"] = len(raw["changes"]) > 1
@@ -146,7 +150,7 @@ def interpret(stage, observed, feedback):
             evidence = _support(feedback, change["quote"])
             if change["scope"] == "personal" and not manager.trusted_user_scope:
                 raise InvalidAction("Unverified user")
-            if change["scope"] == "logical":
+            if change["scope"] == "logical" and not stage.induction:
                 # A local critique is not evidence of a standing instruction. Retain the
                 # case and let reconcile form a new rule only with explicit support.
                 if not _standing(statement):
@@ -157,8 +161,16 @@ def interpret(stage, observed, feedback):
                     evidence = _support(feedback, statement)
             if subject and not mentioned(subject, request + "\n" + statement):
                 raise InvalidAction("Unobserved object")
-            local = change["scope"] == "case" and not subject and "object" not in keys
+            if stage.induction:
+                from .induction import binding_keys
+                # A critique of one answer may support induction, never a unilateral global edit.
+                if change["scope"] == "logical" and raw["signal"] != "instruction":
+                    change["scope"] = "case"
+                keys = binding_keys(manager, change["scope"])
+            local = change["scope"] == "case" and not subject and not (keys.get("object") or keys.get("task_object"))
             field, value = norm(change["field"]), norm(change["value"])
+            if stage.induction:
+                field = field.removesuffix(" rule").removesuffix(" requirement").strip() or field
             if value and field.endswith(" " + value):
                 field = field[:-len(value)].strip()
             b = dict(scope=change["scope"], keys=keys, object=subject, field=field,
@@ -205,12 +217,16 @@ def _related(stage, changes, observed):
                   for k, c in changes.items()}
     used = [ref for entry in (observed.get("delivery_decision") or {}).get("lineage", [])
             for ref in entry["memory_refs"]]
+    # The selector can use a method without sending its text to the actor.
+    # Reopen the actual version for comparison only. This cannot authorize edits.
+    method_refs = [u["ref"] for u in (observed.get("delivery_decision") or {}).get("method_uses", [])]
+    used.extend(method_refs)
     explicit = MEMORY.findall(observed["feedback"]["text"])
     preferred = [f"m{i}@{v}" for i,v in explicit] + used
     refs = []
-    if stage.tools_left and stage.read_left and store.has_candidates("memory", memory_target="task", public_only=True):
+    if changes and stage.tools_left and stage.read_left and store.has_candidates("memory", memory_target="task", public_only=True):
         query = "\n".join(c["field"] + " " + c["condition"] + " " + c["content"] for c in changes.values())
-        query = stage.manager.counter.clip(query, 512)
+        query = stage.manager.counter.clip(stage.trace.get("learning_need", "") + " " + query if stage.induction else query, 512)
         hits = store.search(query, "memory", memory_target="task", public_only=True)
         refs.extend(h["ref"] for h in hits)
         stage.charge("search", target="task", query=query, returned_refs=[h["ref"] for h in hits])
@@ -223,15 +239,23 @@ def _related(stage, changes, observed):
         if exact or preferred:
             refs = exact + preferred + refs
             stage.charge("open", target="bindings", returned_refs=list(dict.fromkeys(exact + preferred)))
+    if stage.induction and stage.tools_left and stage.read_left:
+        pending = [r[0] for r in store.db.execute("SELECT ref FROM review_pending ORDER BY ref")]
+        if pending:
+            stage.charge("open", target="review", returned_refs=pending[:4])
+            refs = pending[:4] + refs
     refs = list(dict.fromkeys(refs))
     records, aliases = {}, {}
     allowed = {key:[] for key in changes}
     for ref in refs:
-        if not store.visible_ref(ref, memory_target="task", public_only=True):
+        pending = stage.induction and store.db.execute("SELECT 1 FROM review_pending WHERE ref=?", (ref,)).fetchone()
+        if not pending and not store.visible_ref(ref, memory_target="task", public_only=True):
             continue
         r = store.resolve(ref)
         b = r.get("binding")
-        if not b or b["keys"] != stage.manager.scope_keys:
+        if stage.induction:
+            from .induction import binding_keys
+        if not b or b["keys"] != (binding_keys(stage.manager,b["scope"]) if stage.induction else stage.manager.scope_keys):
             continue
         # Only matching bindings are editable. Nearby records are comparisons, never evidence.
         matches = [k for k,c in changes.items() if b == c["binding"]]
@@ -253,7 +277,15 @@ def _related(stage, changes, observed):
             for k,c in changes.items():
                 if k not in matches and any(_literal_match(b,c,s,statements[k]) for s in support):
                     aliases.setdefault(k,[]).append(ref)
-        if (not matches and not any(ref in group for group in aliases.values())
+        if stage.induction:
+            if pending:
+                r["sources"] = [s for s in r["sources"] if not store.withdrawn(s)]
+                r["review_required"] = True
+                matches = []
+            r["supporting_quotes"] = {s:store.resolve(s)["text"] for s in r["sources"]}
+        if (not matches and ref not in method_refs and not any(ref in group for group in aliases.values()) and not pending
+                and not (stage.induction and b["scope"]=="logical" and
+                         set(r["sources"]).intersection(x[1] for x in stage.trace.get("support_map",{}).values()))
                 and not any(b["field"] == c["binding"]["field"] for c in changes.values())):
             continue
         if stage.manager.counter.count(compact([*records.values(), r])) > stage.read_left:
@@ -262,7 +294,8 @@ def _related(stage, changes, observed):
         for k in matches:
             allowed[k].append(ref)  # authority remains change-specific
     for key, candidates in aliases.items():
-        if not allowed[key] and len(candidates) == 1 and candidates[0] in records:
+        if (not allowed[key] and len(candidates) == 1 and candidates[0] in records
+                and not records[candidates[0]].get("review_required")):
             allowed[key] = candidates
             stage.trace.setdefault("evidence_matches", {})[key] = candidates[0]
     if records:

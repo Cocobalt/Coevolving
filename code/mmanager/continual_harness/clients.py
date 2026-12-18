@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import threading
 import time
 
 import httpx
@@ -14,10 +15,11 @@ class Endpoints:
     def __init__(self, usage_path):
         self.http = httpx.Client(trust_env=False, timeout=240)
         self.usage_path = usage_path
+        self.phase = threading.local()
 
     def _post(self, url, route, role, payload):
         started = time.monotonic()
-        usage = {"role": role, "model": payload["model"], "status": "failed"}
+        usage = {"role": role, "model": payload["model"], "status": "failed", **vars(self.phase)}
         try:
             key = os.environ.get("MMANAGER_API_KEY")
             headers = {"Authorization": "Bearer " + key} if key else {}

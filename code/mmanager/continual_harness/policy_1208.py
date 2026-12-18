@@ -207,7 +207,10 @@ class ContinualManager(Manager):
 
     def _context(self, items, readable):
         if (self.base_harness or "").startswith("scoped_"):
-            from .scoped_prepare import render
+            if self.base_harness == "scoped_induction_coevolving":
+                from .coevolving_prepare import render
+            else:
+                from .scoped_prepare import render
             return render(self, items, readable)
         rendered = []
         memory_evidence = {}

@@ -8,7 +8,10 @@ from .storage import InvalidAction, compact
 
 PROTOCOL = "feedback_case_base_v1"
 SCOPED_PROTOCOL = "scoped_rules_v1"
-SCOPED_MODES = ("scoped_cases", "scoped_frozen", "scoped_tf")
+INDUCTION_PROTOCOL = "feedback_induction_v2"
+COEVOLVING = "scoped_induction_coevolving"
+INDUCTION_MODES = ("scoped_induction_cases", "scoped_induction_frozen", "scoped_induction", COEVOLVING)
+SCOPED_MODES = ("scoped_cases", "scoped_frozen", "scoped_tf", *INDUCTION_MODES)
 MODES = ("base_tf", "case_rag", *SCOPED_MODES)
 
 
@@ -20,7 +23,8 @@ class Stage:
                           steps=[], usage=self.used, changed=[])
         self.cycle = PolicyCycle(manager, role == "prepare", observed, self.used, self.trace)
         self.scoped = manager.base_harness in SCOPED_MODES
-        self.trace["evolution_protocol"] = SCOPED_PROTOCOL if self.scoped else PROTOCOL
+        self.induction = manager.base_harness in INDUCTION_MODES
+        self.trace["evolution_protocol"] = INDUCTION_PROTOCOL if self.induction else SCOPED_PROTOCOL if self.scoped else PROTOCOL
         self.pages = []
 
     @property
@@ -99,7 +103,10 @@ def decide(manager, role, observed, previous_view, previous_text):
         elif not (observed["feedback"].get("text") or "").strip():
             trace.update(status="accepted", outcome="implicit_outcome_only")
         else:
-            from .base_update import update
+            if stage.induction:
+                from .induction import update
+            else:
+                from .base_update import update
             stage.load_policies()
             update(stage, observed)
     except InvalidAction as exc:

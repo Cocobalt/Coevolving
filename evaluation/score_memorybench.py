@@ -4,6 +4,9 @@ from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import math
+import random
+import threading
+from collections import deque
 import os
 from pathlib import Path
 import re
@@ -16,20 +19,66 @@ from .common import load, save
 from .memorybench import MANIFEST, PARTITIONS, key
 
 MODEL = "deepseek-v4.1-flash-1017-B300-elastic"
+AIHUB_DECODE = {"reasoning_effort": "low"}
 
 
 class JudgeUnavailable(BaseException):
     """Escape upstream handlers that convert ordinary client failures into numeric grades."""
 
 
+class BatchLimit:
+    """One admission clock for all grader threads. One outstanding batch per project."""
+    def __init__(self, rpm, tpm):
+        self.spacing, self.tpm = 60/rpm, tpm
+        self.guard, self.pending, self.ready = threading.Lock(), deque(), 0.
+
+    def reserve(self, payload):
+        # Conservatively reserve a byte per input token plus the whole output.
+        # Reconcile the reservation with billed tokens as soon as a reply arrives.
+        estimate = len(json.dumps(payload, ensure_ascii=False).encode()) + payload["max_tokens"] + 128
+        if estimate > self.tpm:
+            raise JudgeUnavailable("Request exceeds the configured token window")
+        while True:
+            with self.guard:
+                now = time.monotonic()
+                while self.pending and self.pending[0][0]+60 <= now:
+                    self.pending.popleft()
+                delay = self.ready-now
+                if estimate+sum(r[1] for r in self.pending)>self.tpm:
+                    delay = max(delay, self.pending[0][0]+60-now)
+                if delay <= 0:
+                    entry = [now,estimate]
+                    self.pending.append(entry)
+                    self.ready = now+self.spacing
+                    return entry
+            time.sleep(delay)
+
+    def finish(self, entry, body):
+        with self.guard:
+            entry[1] = int((body.get("usage") or {}).get("total_tokens") or entry[1])
+
+    def cooldown(self, seconds):
+        with self.guard:
+            self.ready = max(self.ready,time.monotonic()+seconds)
+
+
 class BlindJudge:
     local_27b = False
+    usage_path = None
+    limit = None
 
-    def __init__(self, http, url, model):
+    def __init__(self, http, url, model, *, aihub=False):
         self.http, self.model = http, model
         self.url = url.rstrip("/") + "/chat/completions"
+        self.aihub = aihub
 
-    def generate_response(self, messages, **options):
+    def request_body(self, messages, **options):
+        if self.aihub:
+            payload = dict(model=self.model, messages=messages, **AIHUB_DECODE,
+                           max_tokens=options.get("max_tokens") or 1024)
+            if options.get("response_format") is not None:
+                payload["response_format"] = options["response_format"]
+            return payload
         payload = dict(model=self.model, messages=messages, temperature=0, top_p=0.1, max_tokens=1024,
                        chat_template_kwargs={"enable_thinking": False, "thinking": False})
         for name in ("temperature", "top_p", "max_tokens", "response_format"):
@@ -37,12 +86,28 @@ class BlindJudge:
                 payload[name] = options[name]
         if self.local_27b:
             payload.update(seed=42, max_tokens=max(8192, payload["max_tokens"]))
+        return payload
+
+    def generate_response(self, messages, **options):
+        payload = self.request_body(messages, **options)
         for attempt in range(4):
             try:
+                ticket = self.limit.reserve(payload) if self.limit else None
                 result = self.http.post(self.url, json=payload)
                 result.raise_for_status()
                 body = result.json()
+                if self.limit:
+                    self.limit.finish(ticket,body)
                 choice = body["choices"][0]
+                if self.usage_path:
+                    with self.usage_path.open("a", encoding="utf-8") as f:
+                        f.write(json.dumps(dict(model=self.model, usage=body.get("usage"),
+                                                finish=choice.get("finish_reason"))) + "\n")
+                if self.aihub and choice.get("finish_reason") != "stop":
+                    if choice.get("finish_reason")=="length" and payload["max_tokens"] < 16384 and attempt < 3:
+                        payload["max_tokens"]=16384
+                        continue
+                    raise JudgeUnavailable("Incomplete AIHub verdict")
                 if self.local_27b:
                     if choice.get("finish_reason") == "length" and payload["max_tokens"] < 16384 and attempt < 3:
                         payload["max_tokens"] = 16384
@@ -58,8 +123,29 @@ class BlindJudge:
                     raise ValueError("Missing native NFCats rating")
                 return text
             except (ValueError, KeyError, IndexError, httpx.HTTPError) as exc:
+                if self.aihub and isinstance(exc,httpx.HTTPStatusError):
+                    response = exc.response
+                    status = response.status_code
+                    try:
+                        gateway = int(response.json().get("error",{}).get("code") or 0)
+                    except (AttributeError,TypeError,ValueError):
+                        gateway = 0
+                    retry = status in (429,500,502,503,504)
+                    if gateway:
+                        retry &= gateway in {1001,1006,1008,1009,1010,1011,1012,1013,1030,2007,
+                                              3000,3001,3002,3003,3004,3006,3007,3008,3009,3010,3011,3012}
+                    if not retry:
+                        raise JudgeUnavailable(f"AIHub HTTP {status} gateway {gateway}") from None
+                    wait = response.headers.get("Retry-After","")
+                    seconds = float(wait) if wait.isdigit() else random.uniform(0,min(30,2**attempt))
+                    if self.limit:
+                        self.limit.cooldown(max(self.limit.spacing,seconds))
+                    if attempt<3:
+                        time.sleep(seconds)
+                        continue
                 if attempt == 3:
-                    raise JudgeUnavailable(f"Judge call failed ({type(exc).__name__})") from None
+                    code = f" {exc.response.status_code}" if isinstance(exc, httpx.HTTPStatusError) else ""
+                    raise JudgeUnavailable(f"Judge call failed ({type(exc).__name__}{code})") from None
                 time.sleep(2 ** attempt)
 
 
@@ -99,10 +185,12 @@ def judge_profile(args, *, limit):
                 f == base / "memorybench.py" or f.relative_to(base).parts[0] in ("configs","src","prompts")):
             code.update(str(f.relative_to(base)).encode())
             code.update(f.read_bytes())
+    decode = (dict(provider="aihub", retry_on_length=16384, **AIHUB_DECODE) if getattr(args, "aihub", False)
+              else dict(temperature=0, top_p=0.1, thinking=False))
     return dict(model=args.model, revision=getattr(args,"judge_revision",""),
                 endpoint=hashlib.sha256(args.base_url.encode()).hexdigest(),
                 data_revision=args.data_revision, rubric=code.hexdigest(),
-                temperature=0, top_p=0.1, max_tokens=limit, thinking=False)
+                max_tokens=limit, **decode)
 
 
 def judge_key(profile, name, idx, prompt, info, answer):

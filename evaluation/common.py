@@ -15,6 +15,7 @@ from continual_harness import Limits, MManager, Store
 from continual_harness.clients import Endpoints
 from continual_harness.coevolution import PROTOCOL as EVOLUTION_PROTOCOL
 from continual_harness.base_harness import MODES as BASE_MODES, PROTOCOL as BASE_PROTOCOL, SCOPED_MODES, SCOPED_PROTOCOL
+from continual_harness.base_harness import INDUCTION_MODES, INDUCTION_PROTOCOL
 from continual_harness.policy import CURRENT_POLICY
 from continual_harness.storage import compact
 
@@ -72,7 +73,8 @@ class Harness:
                                        context_policy=args.context_policy)
         elif getattr(args, "read_policy", None) in BASE_MODES:
             self.policy_options = dict(base_harness=args.read_policy)
-            protocol = SCOPED_PROTOCOL if args.read_policy in SCOPED_MODES else BASE_PROTOCOL
+            protocol = (INDUCTION_PROTOCOL if args.read_policy in INDUCTION_MODES else
+                        SCOPED_PROTOCOL if args.read_policy in SCOPED_MODES else BASE_PROTOCOL)
         self.limits = Limits(answers=1) if self.policy_options else Limits()
         self.identity = dict(policy=CURRENT_POLICY, manager=args.manager_model, actor=args.actor_model,
                              embedding=args.embedding_model, revision=args.model_revision, limits=asdict(self.limits),
