@@ -41,6 +41,15 @@ def counts(h, rows):
             total["supported_methods"] += sum(v["op"]=="support" for v in trace.get("induced",[]))
             total["rejected_methods"] += len(trace.get("rejected_inductions",[]))
             total["method_deliveries"] += bool(trace.get("applied_methods"))
+            if trace.get("intervention"):
+                total["guided_selection"] += bool(trace.get("selection_methods"))
+                offer = trace["intervention"]
+                total["offer_" + offer["status"]] += 1
+                total["edit_executed"] += bool(offer.get("executed"))
+            if trace.get("settlement"):
+                total["rated"] += trace["settlement"]["rating"] is not None
+            if trace.get("hypothesis"):
+                total["hypothesis_" + trace["hypothesis"]["status"]] += 1
             if trace.get("base_harness")==FEEDBACK:
                 total["selection_failures"] += bool(trace.get("selection_error"))
                 total["rejected_edits"] += len(trace.get("rejected_edits", []))
@@ -63,7 +72,9 @@ def trace_usage(r):
                 physical_actor=int(not r["cache"]["hit"]), failed=int(tr["status"]!="accepted"),
                 delivered=int(bool(tr.get("delivered_items"))), candidate=int(bool(tr.get("candidate_versions"))),
                 complete=int(bool(tr.get("read_versions"))),task=int(bool(tr.get("delivered_versions"))),
-                method=int(bool(tr.get("applied_methods"))), select_error=int(bool(tr.get("selection_error"))),
+                method=int(bool(tr.get("applied_methods") or tr.get("selection_methods"))),
+                edit_executed=int(bool(tr.get("intervention",{}).get("executed"))),
+                select_error=int(bool(tr.get("selection_error"))),
                 policy_loaded=len(tr.get("policy_loaded",[])),policy_adopted=len(tr.get("policy_adopted",[])))
 
 
@@ -218,6 +229,10 @@ def run(args):
                     index_history(h)
                     result=dict(stats=counts(h,rows),active=len(active(h)),usage=h.store.memory_usage(),
                                 bytes=live.stat().st_size)
+                    if getattr(h.manager,"feedback_review",None)=="v10":
+                        from continual_harness.feedback_credit import review_candidates
+                        save(folder/"credit.json",dict(groups=h.store.credit_summary(),
+                                                        review=list(review_candidates(h.store))))
                     if arm=="MemRSI":
                         result.update(baseline.bank_stats(h))
                     save(folder/"service_usage.json",result)
@@ -261,8 +276,13 @@ def main(*,on_checkpoint=None):
     p.add_argument("--benchmark-root",type=Path,required=True)
     p.add_argument("--plan",type=Path,required=True)
     p.add_argument("--arms",nargs="+",choices=MODES,default=["A","B","C"])
-    p.add_argument("--feedback-version",choices=("v7","v9.2","v9.7"),default="v7",
+    p.add_argument("--feedback-version",choices=("v7","v9.2","v9.7","v10"),default="v7",
                    help="Select a Coevolving protocol. Use a fresh stream per version.")
+    p.add_argument("--credit-mode",choices=("off","induction","success","fixed","adaptive","frozen"),
+                   help="Simulated v10 service defaults to fixed 1/2 allocation. Frozen readouts never explore.")
+    p.add_argument("--credit-epoch",default="v10")
+    p.add_argument("--credit-seed",type=int,default=42)
+    p.add_argument("--freeze-experience",action="store_true")
     p.add_argument("--joint-feedback",action="store_true",
                    help="Compatibility option. Coevolving now compares task and policy edits together by default.")
     for option in ("memory-policy","context-policy"):
@@ -278,10 +298,14 @@ def main(*,on_checkpoint=None):
     p.add_argument("--initial-only",action="store_true",help="Stop after the cold frozen observation for handoff")
     p.add_argument("--workers",type=int,default=8)
     args=p.parse_args()
+    if args.credit_mode is None:
+        args.credit_mode = "fixed" if args.feedback_version == "v10" else "off"
     if args.joint_feedback and args.arms != ["Coevolving"]:
         p.error("--joint-feedback requires --arms Coevolving")
     if args.feedback_version != "v7" and args.arms != ["Coevolving"]:
         p.error("--feedback-version requires --arms Coevolving")
+    if (args.credit_mode!="off" or args.freeze_experience) and args.feedback_version!="v10":
+        p.error("Credit controls require v10")
     if args.resume_arm and (args.resume_arm not in args.arms or load(args.work_dir/"arms.json")!=args.arms):
         p.error("The resumed arm must belong to the recorded run")
     if args.setup_only and any(a not in EXTERNAL for a in args.arms):

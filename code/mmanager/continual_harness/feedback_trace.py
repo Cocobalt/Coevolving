@@ -262,7 +262,7 @@ def _excerpts(stage, tr, selected, valid):
             status = "budget"
         elif valid and (kind == "reference" or ref in omitted):
             status = "omitted"
-        text = m.counter.clip(row["text"], 128)
+        text = row["text"] if getattr(m, "feedback_review", None) == "v10" else m.counter.clip(row["text"], 128)
         yield dict(ref=ref, role=row["role"], kind=kind, status=status,
                    text=text, preview=text != row["text"])
 

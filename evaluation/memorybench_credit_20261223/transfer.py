@@ -148,3 +148,34 @@ def compare_arms(task, raw, trace, chat, counter):
         assert decision["cost"]["status"] == "stop"
         choices[arm] = decision
     return choices
+
+
+def v10_render(task):
+    """Source-only, without the private rule, rationale or value in either input."""
+    def render(excerpts):
+        cards = [dict(kind="source", excerpts=[x]) for x in excerpts]
+        return render_actor_messages(task["request"], compact(cards) if cards else "", mode="project")
+    return render
+
+
+def v10_base(task, call, count):
+    """call(prompt, page, schema, limit), count(final_messages) use the common models."""
+    from continual_harness.feedback_v10 import freeze
+    return freeze(task["request"], task["references"], call, v10_render(task), count)
+
+
+def v10_review(task, base, method, call, count):
+    """None requests a blind review. An empty learned method has no authority to edit."""
+    from continual_harness.feedback_v10 import edit
+    if base["references"] != task["references"] or base["request"] != task["request"]:
+        raise ValueError("Cannot review a different task or candidate pool")
+    render = v10_render(task)
+    if render(base["excerpts"]) != base["messages"]:
+        raise ValueError("Actor envelope changed after blind selection")
+    if method is not None:
+        if method.get("error") or method["batch"] != task["batch"]:
+            raise ValueError("Missing induction or wrong group")
+        if not method["policy"]:
+            return dict(status="no_rule",family="keep",short=None,proposal=None,
+                        **{k:base[k] for k in ("excerpts","messages","tokens")})
+    return edit(base, method["policy"] if method is not None else {}, call, render, count)

@@ -86,7 +86,7 @@ def _material_votes(spans_by_id, labels):
     return _object({key: _refs(labels) for key in spans_by_id})
 
 
-def references(stage, request, query):
+def references(stage, request, query, *, reserve=0):
     """Read the reference page once. The final actor budget applies after selection."""
     m, tr = stage.manager, stage.trace
     tr["candidate_references"] = []
@@ -97,7 +97,7 @@ def references(stage, request, query):
     hits = m.store.search_references(query, exclude_events=[x["ref"] for x in request])
     tr["candidate_references"] = [x["ref"] for x in hits]
     stage.charge("search", target="reference", returned_refs=tr["candidate_references"])
-    cards, seen, _ = _pack(stage, hits, stage.read_left)
+    cards, seen, _ = _pack(stage, hits, max(0,stage.read_left-reserve))
     tr["read_refs"] = sorted(seen)
     excerpts = (row for card in cards for row in card["excerpts"])
     return {f"R{i}": row for i, row in enumerate(excerpts, 1)}
@@ -333,11 +333,11 @@ def history(stage):
     return page
 
 
-def earlier_turns(stage, request):
+def earlier_turns(stage, request, *, reserve=0):
     """Meter recent turns first. Only shown spans can be omitted from this copy."""
     starts = [i for i, x in enumerate(request) if x["role"] == "user"]
     page, ranges = {}, {}
-    remaining = stage.read_left
+    remaining = max(0, stage.read_left - reserve)
     for turn in range(len(starts) - 1, 0, -1):
         if not remaining:
             break
@@ -649,6 +649,9 @@ def _supplement_context(stage, page, route, action, tasks, methods, cases, choic
 def select(stage, request):
     m, tr = stage.manager, stage.trace
     review_mode = getattr(m, "feedback_review", None)
+    if review_mode == "v10":
+        from .feedback_v10 import prepare
+        return prepare(stage, request)
     edit = review_mode in EDIT_MODES
     joint_selection = edit or review_mode == "focus"
     joint_evidence = review_mode == "task_evidence"

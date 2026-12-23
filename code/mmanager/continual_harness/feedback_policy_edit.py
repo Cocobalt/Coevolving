@@ -5,10 +5,10 @@ from .storage import InvalidAction, compact
 CONTENT_LIMIT = 384
 EDIT_MODES = {"edit": "feedback_edit_v9_4", "trigger": "feedback_trigger_v9_5",
               "amend": "feedback_amend_v9_5_1", "task_goal": "feedback_task_goal_v9_6",
-              "task_evidence": "feedback_task_evidence_v9_7"}
+              "task_evidence": "feedback_task_evidence_v9_7", "v10": "feedback_credit_v10_main"}
 EDIT_PROTOCOLS = tuple(EDIT_MODES.values())
-AMEND_PROTOCOLS = (EDIT_MODES["amend"], EDIT_MODES["task_goal"], EDIT_MODES["task_evidence"])
-TRIGGERED = ("trigger", "amend", "task_goal", "task_evidence")
+AMEND_PROTOCOLS = (EDIT_MODES["amend"], EDIT_MODES["task_goal"], EDIT_MODES["task_evidence"], EDIT_MODES["v10"])
+TRIGGERED = ("trigger", "amend", "task_goal", "task_evidence", "v10")
 TRIGGER_PROTOCOLS = tuple(EDIT_MODES[key] for key in TRIGGERED)
 
 

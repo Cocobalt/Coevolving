@@ -157,6 +157,9 @@ def decide(manager, role, observed, previous_view, previous_text):
             trace.update(status="accepted", outcome="archive_only")
         elif not stage.cycle.linked:
             trace.update(status="accepted", outcome="no_linked_feedback")
+        elif manager.base_harness == FEEDBACK and getattr(manager, "feedback_review", None) == "v10":
+            from .feedback_v10 import update
+            update(stage, observed)
         elif not (observed["feedback"].get("text") or "").strip():
             trace.update(status="accepted", outcome="implicit_outcome_only")
         elif manager.base_harness == FEEDBACK:

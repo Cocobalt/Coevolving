@@ -49,6 +49,10 @@ class ServiceParser(argparse.ArgumentParser):
         options = super().parse_args(args, namespace)
         if options.command == "export":
             return options
+        if options.feedback_version == "v10" and not options.base_harness:
+            options.base_harness = FEEDBACK
+        if options.credit_mode is None:
+            options.credit_mode = "frozen" if options.feedback_version == "v10" else "off"
         if options.feedback_batch < 2:
             self.error("--feedback-batch must be at least 2")
         if options.joint_feedback and options.base_harness != FEEDBACK:
@@ -59,10 +63,12 @@ class ServiceParser(argparse.ArgumentParser):
                                    "v8.5":"joint", "v9":"scope", "v9.1":"grounded",
                                    "v9.2":"demand", "v9.3":"focus", "v9.4":"edit",
                                    "v9.5":"trigger", "v9.5.1":"amend",
-                                   "v9.6":"task_goal", "v9.7":"task_evidence"}.get(options.feedback_version)
+                                   "v9.6":"task_goal", "v9.7":"task_evidence", "v10":"v10"}.get(options.feedback_version)
+        if (options.credit_mode != "off" or options.freeze_experience) and options.feedback_review != "v10":
+            self.error("--credit-mode requires --feedback-version v10")
         if options.feedback_version == "v8" or options.feedback_review:
             if options.base_harness != FEEDBACK or options.actor_rendering != "evidence":
-                self.error("v8 variants supply their own rendering and require --base-harness " + FEEDBACK)
+                self.error("Feedback versions supply their own rendering and require --base-harness " + FEEDBACK)
             options.actor_rendering = "project"
         if options.trusted_user_scope and (not options.base_harness or options.command != "stream"):
             self.error("--trusted-user-scope is for isolated single-user base-harness streams")
@@ -114,7 +120,13 @@ def parser(default_policy="legacy-v1"):
     common.add_argument("--policy-evolution", action="store_true",
                         help="Use one formal answer, memory-first Update and feedback-driven management policies")
     common.add_argument("--base-harness", choices=MODES, help="Feedback cases with or without persistent edits")
-    common.add_argument("--feedback-version", choices=("v7", "v8", "v8.1", "v8.2", "v8.3", "v8.5", "v9", "v9.1", "v9.2", "v9.3", "v9.4", "v9.5", "v9.5.1", "v9.6", "v9.7"), default="v7",
+    common.add_argument("--credit-mode", choices=("off", "induction", "success", "fixed", "adaptive", "frozen"),
+                        help="v10 defaults to frozen value. Use fixed or adaptive only in a controlled simulation.")
+    common.add_argument("--freeze-experience", action="store_true",
+                        help="Archive actual feedback without revising facts or policies. Independent of value updates.")
+    common.add_argument("--credit-seed", type=int, default=42)
+    common.add_argument("--credit-epoch", default="v10")
+    common.add_argument("--feedback-version", choices=("v7", "v8", "v8.1", "v8.2", "v8.3", "v8.5", "v9", "v9.1", "v9.2", "v9.3", "v9.4", "v9.5", "v9.5.1", "v9.6", "v9.7", "v10"), default="v7",
                         help="v8 projects shared operations. v8.1 reviews value with history. "
                              "v8.2 revises an independent decision. v8.3 retrieves cases by operation. "
                              "v8.5 revisits supporting evidence and checks applicability after compression. "
@@ -126,7 +138,8 @@ def parser(default_policy="legacy-v1"):
                              "v9.5 checks their scope against the current source before showing choices. "
                              "v9.5.1 allows restoring grounded text and reconsidering read material. "
                              "v9.6 selects methods against an independent task reading. "
-                             "v9.7 uses feedback-derived requirements during selection and revisits actual uses.")
+                             "v9.7 uses feedback-derived requirements during selection and revisits actual uses. "
+                             "v10 freezes a blind context, then values one optional evidence edit.")
     common.add_argument("--feedback-batch", type=positive_count, default=Limits().feedback_batch,
                         help="Accumulate this many eligible feedback events before inducing shared methods")
     common.add_argument("--joint-feedback", action="store_true",
@@ -404,6 +417,9 @@ def main(default_policy="legacy-v1"):
         revision = SCOPED_PROTOCOL if args.base_harness in SCOPED_MODES else BASE_PROTOCOL
         if args.base_harness == FEEDBACK:
             revision = feedback_protocol(args.joint_feedback, args.actor_rendering, review=args.feedback_review)
+        if args.feedback_review == "v10":
+            strategy.update(credit_epoch=args.credit_epoch, credit_seed=args.credit_seed,
+                            credit_mode=args.credit_mode, freeze_experience=args.freeze_experience)
         config.update(strategy, evolution_protocol=revision if args.base_harness else EVOLUTION_PROTOCOL)
 
     @contextmanager

@@ -48,13 +48,14 @@ def authorized(stage, target):
             yield ref, bound
 
 
-def records(stage, target, query, budget, preferred=(), *, catalog=False):
+def records(stage, target, query, budget, preferred=(), *, catalog=False, scope=None):
     """Authorize before ranking. Show both sides of applicability even in the catalog."""
     m, cycle, tr = stage.manager, stage.cycle, stage.trace
     task = target == "task"
     if not query or not stage.tools_left or budget <= 0:
         return {}
-    allowed = {ref: bound.get("purpose") for ref, bound in authorized(stage, target)}
+    allowed = {ref: bound.get("purpose") for ref, bound in authorized(stage, target)
+               if scope is None or bound["scope"] == scope}
     if not allowed:
         return {}
     groups = allowed if target == "memory_policy" and len(set(allowed.values())) > 1 else None

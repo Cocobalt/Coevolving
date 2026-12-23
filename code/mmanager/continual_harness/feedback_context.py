@@ -166,7 +166,7 @@ def context_options(manager, case, prepare, later_refs=(), *, task_review=False)
     omitted = set(prepare.get("omitted_history", ())) | set(prepare.get("omitted_material", ()))
     passages = set(prepare.get("current_passages", {}).values())
     material = set(prepare.get("material_passages", {}).values())
-    task_goal = getattr(manager, "feedback_review", None) in ("task_goal", "task_evidence")
+    task_goal = getattr(manager, "feedback_review", None) in ("task_goal", "task_evidence", "v10")
     methods = {span:u["ref"] for u in prepare.get("method_uses", ())
                if not u["delivered"] for span in u["grounds"]}
     for ref in dict.fromkeys(prepare.get("read_refs", ())):

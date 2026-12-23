@@ -78,7 +78,10 @@ class Harness:
             if args.read_policy == FEEDBACK:
                 joint = getattr(args, "joint_feedback", False)
                 version = getattr(args, "feedback_version", "v7")
-                review = {"v7": None, "v9.2": "demand", "v9.7": "task_evidence"}[version]
+                review = {"v7": None, "v9.2": "demand", "v9.7": "task_evidence", "v10": "v10"}[version]
+                if review == "v10":
+                    self.policy_options.update(credit_mode=args.credit_mode, credit_epoch=args.credit_epoch,
+                                               credit_seed=args.credit_seed, freeze_experience=args.freeze_experience)
                 rendering = "project" if review else "evidence"
                 protocol = feedback_protocol(joint, rendering, review=review)
                 if review:

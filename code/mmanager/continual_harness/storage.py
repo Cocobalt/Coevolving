@@ -148,6 +148,17 @@ class Store:
                 if column not in columns:
                     self.db.execute(f"ALTER TABLE memories ADD COLUMN {column} TEXT")
             self.db.execute("CREATE TABLE IF NOT EXISTS request_scope (request TEXT PRIMARY KEY, keys TEXT)")
+            # v10 assignments remain private. These rows are not indexed as evidence.
+            self.db.execute("""CREATE TABLE IF NOT EXISTS probe (
+                seq INTEGER PRIMARY KEY, request TEXT UNIQUE NOT NULL, decision TEXT UNIQUE,
+                grp TEXT NOT NULL, version TEXT NOT NULL, base TEXT NOT NULL, edit TEXT NOT NULL,
+                p REAL NOT NULL CHECK(p>0 AND p<1), a INTEGER CHECK(a IN (0,1)),
+                CHECK(base<>edit))""")
+            self.db.execute("CREATE INDEX IF NOT EXISTS probe_group ON probe(grp,seq)")
+            self.db.execute("""CREATE TABLE IF NOT EXISTS outcome (
+                decision TEXT PRIMARY KEY REFERENCES probe(decision), answer TEXT NOT NULL UNIQUE,
+                delivered TEXT NOT NULL, mismatch INTEGER NOT NULL, feedback TEXT UNIQUE,
+                y INTEGER CHECK(y IN (0,1)), CHECK(y IS NULL OR feedback IS NOT NULL))""")
             self.db.execute("CREATE TABLE IF NOT EXISTS task_control_events (feedback INTEGER PRIMARY KEY)")
             self.db.execute("""CREATE TABLE IF NOT EXISTS learning_cases (
                 feedback INTEGER PRIMARY KEY, boundary TEXT, item TEXT, material TEXT,
@@ -480,6 +491,11 @@ class Store:
             if self.visible_ref(ref, memory_target="task", public_only=True):
                 refs[ref] = None
         return list(refs)
+
+    def credit_summary(self):
+        """Recompute operation effects from assigned decisions, including pending outcomes."""
+        from .feedback_credit import summary
+        return summary(self)
 
     def snapshot(self):
         """Freeze this connection's entire state, including its current transaction and indexes."""

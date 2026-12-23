@@ -63,8 +63,8 @@ def _card(stage, row, case, route, purpose, actions, writers):
     options = actions(case, row["proof"], row["pointers"])
     pointers = json.loads(row["pointers"])
     review = getattr(m, "feedback_review", None)
-    if purpose == "context_policy" and review in ("task_goal", "task_evidence"):
-        witness = selection_witness(options, pointers, symmetric=review == "task_evidence")
+    if purpose == "context_policy" and review in ("task_goal", "task_evidence", "v10"):
+        witness = selection_witness(options, pointers, symmetric=review in ("task_evidence", "v10"))
         if witness:
             return dict(card, observed=witness)
         return
@@ -97,7 +97,7 @@ def _comparisons(stage, rows, batch, purpose="method", actions=None, keys=None):
         case = store.feedback_case(feedback)
         return method_witness(stage.manager, case, _prepare(store, feedback))
 
-    review = purpose == "method" and getattr(stage.manager, "feedback_review", None) == "task_evidence"
+    review = purpose == "method" and getattr(stage.manager, "feedback_review", None) in ("task_evidence", "v10")
     fresh = [i for i, r in enumerate(rows) if r["feedback"] in batch and visible(r["proof"])]
     if not fresh:
         return
@@ -156,6 +156,10 @@ def grouped_cases(stage, observed, groups, trigger, need, preferred):
     writable = stage.cycle.writable & ({"task"} | set(m.visible_policy_targets))
     purposes = [p for p in ("method", "context_policy", *WRITE_POLICIES)
                 if ("task" if p == "method" else "memory_policy" if p in WRITE_POLICIES else p) in writable]
+    if getattr(m, "feedback_review", None) == "v10":
+        # Preserve text-supported task methods and writing procedures. Only
+        # cross-object selection hypotheses use the anonymous comparison page.
+        purposes = [p for p in purposes if p != "context_policy"]
     batch, linked = [], {}
     identity = _identity(m, observed)
     queries = list(m.store.index_operations(feedback, groups, scope, *identity)) if groups else []
@@ -171,7 +175,7 @@ def grouped_cases(stage, observed, groups, trigger, need, preferred):
             batch = [f for f, in m.store.db.execute("SELECT feedback" + q +
                      " ORDER BY feedback DESC LIMIT ?", (*args, size))]
             tr["batch_new"] = [f"e{f}" for f in reversed(batch)]
-            if getattr(m, "feedback_review", None) == "task_evidence":
+            if getattr(m, "feedback_review", None) in ("task_evidence", "v10"):
                 for f in batch:
                     prep = _prepare(m.store, f"e{f}") or {}
                     linked.update(dict.fromkeys(prep.get("selection_methods", ())))

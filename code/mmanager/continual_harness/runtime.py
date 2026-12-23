@@ -146,7 +146,7 @@ class ContinualTF:
                  actor_rendering="evidence", policy_evolution=False, memory_policy="dynamic",
                  context_policy="dynamic", visible_policy_targets=None, base_harness=None, trusted_user_scope=False,
                  scope_keys=None, joint_feedback=False, context_value=False, feedback_revision=False,
-                 feedback_review=None):
+                 feedback_review=None, credit_mode="off", credit_epoch="v10", credit_seed=42, freeze_experience=False):
         from .base_harness import FEEDBACK
         legacy_review = "revision" if feedback_revision else "usage" if context_value else None
         if feedback_review and legacy_review and feedback_review != legacy_review:
@@ -155,6 +155,10 @@ class ContinualTF:
         from .feedback_policy_edit import EDIT_MODES
         if feedback_review not in (None, "usage", "revision", "operation", "joint", "scope", "grounded", "demand", "focus", *EDIT_MODES):
             raise ValueError("Unknown feedback review mode")
+        if credit_mode not in ("off", "induction", "success", "fixed", "adaptive", "frozen") or not credit_epoch:
+            raise ValueError("Expected a credit mode and a nonempty evaluation epoch")
+        if (credit_mode != "off" or freeze_experience) and feedback_review != "v10":
+            raise ValueError("Controlled credit requires v10")
         if feedback_review and actor_rendering != "project":
             raise ValueError("Context value requires the feedback projection protocol")
         if base_harness == FEEDBACK and limits.feedback_batch < 2:
@@ -212,6 +216,23 @@ class ContinualTF:
         self.manager.actor_rendering = actor_rendering
         self.manager.joint_feedback = joint_feedback
         self.manager.feedback_review = feedback_review
+        self.manager.credit_mode = credit_mode
+        self.manager.freeze_experience = freeze_experience
+        self.manager.credit_seed = credit_seed
+        self.manager.credit_epoch = credit_epoch
+        self.manager.credit_request = self.manager.credit_budget = None
+        self.manager.credit_snapshot = None
+        if credit_mode == "frozen":
+            from .feedback_credit import _state
+            with store.transaction():
+                row = store.db.execute("SELECT value FROM meta WHERE key='v10_frozen_value'").fetchone()
+                if row is None:
+                    directions = {g:_state(store.db,g)["direction"] for g, in
+                                  store.db.execute("SELECT DISTINCT grp FROM probe")}
+                    store.db.execute("INSERT INTO meta VALUES('v10_frozen_value',?)",(compact(directions),))
+                    self.manager.credit_snapshot = directions
+                else:
+                    self.manager.credit_snapshot = json.loads(row[0])
         self.manager.actor_prompt_tokens = getattr(actor_chat, "prompt_tokens", None)
         keys = dict(scope_keys or {})
         if keys and (not (base_harness or "").startswith("scoped_") or
@@ -265,6 +286,9 @@ class ContinualTF:
                     arguments.extend([protocol, self.manager.item_id, self.manager.material_id])
                     if self.manager.base_harness == FEEDBACK:
                         arguments.append(self.limits.feedback_batch)
+                        if self.manager.feedback_review == "v10":
+                            arguments.extend([self.manager.credit_mode, self.manager.credit_epoch,
+                                              self.manager.credit_seed, self.manager.freeze_experience])
         if getattr(self.manager, "policy_evolution", False):
             from .coevolution import PROTOCOL
             arguments = [*arguments, PROTOCOL, self.manager.memory_policy, self.manager.context_policy,
@@ -300,6 +324,13 @@ class ContinualTF:
 
     def _record_decision(self, key, role, trace, decisions):
         ref = self.store.event(key, "manager", role, compact(trace))
+        credit = trace.get("credit", {})
+        if role == "prepare" and credit.get("status") == "assigned":
+            cursor = self.store.db.execute(
+                "UPDATE probe SET decision=? WHERE seq=? AND request=? AND decision IS NULL",
+                (ref, credit["seq"], key))
+            if cursor.rowcount != 1:
+                raise ValueError("Missing assignment for this decision")
         decisions.append({"ref": ref, "role": role, "status": trace["status"], **trace["usage"],
                           **({"reason": trace["reason"]} if "reason" in trace else {})})
         return ref
@@ -341,7 +372,7 @@ class ContinualTF:
             self.after_decision(role, observed, view, supplement, trace)
         return view, supplement
 
-    def _start(self, key, original, max_tokens):
+    def _start(self, key, original, max_tokens, *, frozen=False):
         if self.policy_version == "grounded-v2":
             # Search before adding these messages, and keep global allocation IDs out of the decision input.
             request = [{"role": m["role"], "text": m["content"]} for m in original]
@@ -351,8 +382,13 @@ class ContinualTF:
         if self.policy_version == "grounded-v2":
             self._record_decision(key, "prepare", trace, decisions)
         else:
-            view, supplement = self._decision(key, "prepare", {"request":events}, [], "", decisions,
-                                              protected=original, max_tokens=max_tokens)
+            self.manager.credit_request = None if frozen else key
+            self.manager.credit_budget = max_tokens
+            try:
+                view, supplement = self._decision(key, "prepare", {"request":events}, [], "", decisions,
+                                                  protected=original, max_tokens=max_tokens)
+            finally:
+                self.manager.credit_request = self.manager.credit_budget = None
         return {"request": events, "view": view, "supplement": supplement, "decisions": decisions,
                 "answers": [], "dialog": list(original), "protected": list(original)}
 
@@ -387,6 +423,9 @@ class ContinualTF:
                 previous = state["answers"][-1]
                 inputs.extend([previous["ref"], previous["feedback"]["ref"]])
             self.store.bind_answer_inputs(answer["ref"], inputs, "explicit")
+            if self.manager.feedback_review == "v10" and state.get("assigned"):
+                from .feedback_credit import deliver
+                deliver(self.store, producing_decision, cref, answer["ref"])
         state["answers"].append({"ref": answer["ref"], "context": cref, "text": text,
                                  "input_tokens": reply.input_tokens, "output_tokens": reply.output_tokens,
                                  "finish": reply.finish})
@@ -407,6 +446,9 @@ class ContinualTF:
             body["terminated"] = user.terminated
         ref = self.store.event(key, "user", "feedback", compact(body), reply_to=answer["ref"])
         answer["feedback"] = {"ref": ref, "reply_to": answer["ref"], **body}
+        if state.get("assigned"):
+            from .feedback_credit import settle
+            settle(self.store, ref)
         if user.text or user.can_continue:
             state["dialog"].append({"role": "user", "content": user.text})
         return "refine"
@@ -513,7 +555,7 @@ class ContinualTF:
             with self.store.transaction(discard=True):
                 if self.policy_version == CURRENT_POLICY and self.store.db.execute("SELECT 1 FROM inflight").fetchone():
                     raise ValueError("Frozen readout requires a completed service or history boundary")
-                state = self._start(key, original, max_tokens)
+                state = self._start(key, original, max_tokens, frozen=True)
                 self._answer(key, state, max_tokens)
                 result = self._report(key, state)
                 result["messages"] = json.loads(self.store.resolve(state["answers"][0]["context"])["text"])
@@ -545,6 +587,14 @@ class ContinualTF:
                         self.before_root(self, "prepare", False)
                     state = self._start(key, original, max_tokens)
                     phase = "answer"
+                    if self.manager.credit_mode in ("fixed", "adaptive", "success") and self.store.db.execute(
+                            "SELECT 1 FROM probe WHERE decision=?", (state["decisions"][-1]["ref"],)).fetchone():
+                        # Commit both arms, propensity and assignment before the Actor.
+                        # An interrupted call resumes at answer with the same context.
+                        state["assigned"] = True
+                        self.store.db.execute("INSERT INTO inflight VALUES (1,?,?,?,?)",
+                                              (key, signature, phase, compact(state)))
+                        continue
                 else:
                     if (pending["key"], pending["signature"]) != (key, signature):
                         raise ValueError(f"Resume active request {pending['key']!r} before starting another")
@@ -608,6 +658,9 @@ class ContinualTF:
                 "SELECT id,role,body FROM events WHERE request=? AND kind='request' ORDER BY id", (key,))]
             ref = self.store.event(key, "user", "feedback", compact(body), reply_to=answer_ref)
             answer["feedback"] = dict(ref=ref, reply_to=answer_ref, arrival="delayed", **body)
+            if self.manager.feedback_review == "v10":
+                from .feedback_credit import settle
+                settle(self.store, ref)
             if feedback.text:
                 report["dialog"].append({"role": "user", "content": feedback.text})
             state = dict(request=request, view=trace.get("selected", []), supplement="",
@@ -828,7 +881,7 @@ class MManager(ContinualTF):
                  feedback_gate=True, policy_evolution=False, memory_policy="dynamic",
                  context_policy="dynamic", visible_policy_targets=None, base_harness=None, trusted_user_scope=False,
                  scope_keys=None, joint_feedback=False, context_value=False, feedback_revision=False,
-                 feedback_review=None):
+                 feedback_review=None, credit_mode="off", credit_epoch="v10", credit_seed=42, freeze_experience=False):
         super().__init__(store, manager_chat, actor_chat, actor_counter, limits=limits,
                          policy_version=CURRENT_POLICY, before_root=before_root,
                          after_decision=after_decision, collect_decisions=collect_decisions,
@@ -836,5 +889,7 @@ class MManager(ContinualTF):
                          memory_policy=memory_policy, context_policy=context_policy,
                          visible_policy_targets=visible_policy_targets, base_harness=base_harness,
                          trusted_user_scope=trusted_user_scope, scope_keys=scope_keys, joint_feedback=joint_feedback,
-                         context_value=context_value, feedback_revision=feedback_revision, feedback_review=feedback_review)
+                         context_value=context_value, feedback_revision=feedback_revision, feedback_review=feedback_review,
+                         credit_mode=credit_mode, credit_epoch=credit_epoch, credit_seed=credit_seed,
+                         freeze_experience=freeze_experience)
         self.manager.feedback_gate = feedback_gate and not self.manager.policy_evolution
