@@ -1,26 +1,40 @@
 # Coevolving
 
-MManager 研究一个问题。用户只评价了这次回答，系统怎样据此改进以后的记忆读写和上下文选择？在线服务中，同一个冻结的 Qwen3.5-4B 负责准备上下文和吸收反馈，冻结的 Qwen3.5-9B 每次正式回答一次。每个主题独立建库，保留真实交互、派生记录的版本和证据来源。
+MManager 研究如何用用户对**任务结果**的反馈，持续改进记忆的写入、修订与上下文压缩。在每个主题的独立库中，经验既可以指导 Manager 保留或省略哪段材料，也可以在当前任务确需时交给 Actor 执行。在线服务每个请求正式回答一次。
 
-## 当前结论与复核入口
+## 12 月 23 日审阅入口
 
-**直接根据回答反馈归因，容易把新需求误判为先前的管理错误。** 先要求模型指出依据，可以减少部分误判，也会让模型漏掉真正的选材错误。当前仍需验证，修改一个具体管理动作是否会让后续不同请求受益。
+**[方法、数据流、实现缺口及两阶段方案](docs/MManager_Review_20261223.md)** · [结果与图](results/20261223/README.md) · [归因和迁移回放](evaluation/memorybench_credit_20261223/) · [脱敏逐题数据](evaluation/memorybench_credit_20261223/data/)
+
+| 范围 | 已经观察到什么 |
+|---|---|
+| 在线 v9.2 | 每域 600 次冷启动服务。818 道共同有效题上，服务后三轮平均 0.6328，v4_fixed 为 0.6251，Vanilla 为 0.6395 |
+| 开发 v9.7 | 经验可参与原文选择及已有版本修订。433 个已选择的冻结位置上，方法交付相对移除均差 +0.00034，区间跨零。尚无全量在线分数 |
+| 独立归因回放 | 39 个旧服务位置补入指定段相对补其他段 +0.2282。164 道跨材料新题上，加入归因相对直接归纳 −0.0171，区间跨零 |
+
+**下一步待验证**　固定 Actor 和原始反馈，分别测试强模型只负责归因和强模型负责完整管理流程。先确认哪些变化能改善新任务，再用 4B 验证管理策略是否会被后续反馈持续改进。
+
+### 从代码看一次请求
+
+1. [选择是否查库](code/mmanager/continual_harness/feedback_prepare.py) → [用经验约束原文取舍](code/mmanager/continual_harness/feedback_evidence.py) → [核查实际交付并首答](code/mmanager/continual_harness/runtime.py)。
+2. [解释对应原回答的反馈](code/mmanager/continual_harness/feedback_update.py) → [关联真实选材与使用轨迹](code/mmanager/continual_harness/feedback_trace.py) → [跨案例归纳](code/mmanager/continual_harness/feedback_cases.py) → [在一个库内维护任务经验与两类管理策略](code/mmanager/continual_harness/storage.py)。
+3. [单独定位漏选](evaluation/memorybench_credit_20261223/attribution.py)及[新材料迁移](evaluation/memorybench_credit_20261223/transfer.py)仅用于开发回放，归因假设与原始用户反馈分开保存。
+
+[运行开发版](#运行当前反馈策略) · [在线清单和版本](evaluation/memorybench_induction_20261215/README.md) · [反馈闭环检查](tests/test_feedback_cycle.py)
+
+在仓库根目录复核数值无需模型服务。标准库可计算均值和计数，配对区间需要 NumPy。
+
+```bash
+python3 evaluation/memorybench_credit_20261223/summarize.py
+```
+
+## 12 月 16 至 19 日的历史对照
 
 | 证据 | 观察 | 适用范围 |
 |---|---|---|
 | [12 月 16 日七组冷启动](results/20261216/README.md) · [实测代码](https://github.com/Cocobalt/Coevolving/tree/728a18cebdb650d319494b1971e01ae57d501ee8) | 817 道共同有效题上，旧版 Coevolving 第 1–5 轮平均比 Vanilla 低 0.02452，配对 95% 区间为 [−0.04028, −0.00985] | 持续更新任务经验，两类管理策略冻结 |
 | [12 月 18 日联合归纳](results/20261218/README.md) · [回放代码](evaluation/memorybench_feedback_20261218/) | 72 条文字反馈中，开放联合判断产生 3 条依据不足的管理策略提议。要求依据后为 0 条，另有 8/8 条明确的构造指令写入正确视图 | DeepSeek V4 Flash 固定历史回放和独立写入对照 |
 | [12 月 19 日反馈归因](results/20261219/README.md) · [匿名逐项数据及复算](evaluation/memorybench_attribution_20261219/) | 509 条服务反馈中，第二轮有 508 组直接归因共同完成。两模型原本共同指认的 206 次里，置换反馈后有 77 次仍共同指向原环节和版本 | 4B 和 9B 独立诊断，另有 60 个构造对照。置换衡量敏感度，不能直接估计错误率 |
-
-**版本边界**　当前 `main` 上的 `Coevolving` 评测入口使用后续开发的反馈策略。12 月 16 日的分数只对应上表链接中的旧版。后两项诊断都没有重新评测在线回答质量。
-
-### 代码如何处理一次反馈
-
-1. [准备上下文](code/mmanager/continual_harness/feedback_prepare.py)。保留本次任务可用的参考材料。Manager 读取上下文策略，在任务经验、关联反馈和当前输入片段中按编号选择必要补充，也可留空。Actor 只看到正式交付的内容。
-2. [对照实际回答与反馈](code/mmanager/continual_harness/feedback_update.py)。Manager 读取记忆策略，提出这次变化及检索需求。启用 `--joint-feedback` 后，即使初判放弃，仍可结合旧版本和独立案例重新判断。局部修订和跨对象方法归纳可以同时发生。
-3. [更新同一个库](code/mmanager/continual_harness/storage.py)。每条经验向模型呈现适用条件和内容。运行时保留对象范围、来源、版本和活动状态。任务经验可以交付给 Actor，`memory_policy` 指导后续写入，`context_policy` 指导后续选材。管理策略只对 Manager 可见。
-
-[在线方案与运行方法](evaluation/memorybench_induction_20261215/README.md) · [冷启动评测协议](evaluation/memorybench_cold_20261215/README.md) · [反馈闭环测试](tests/test_feedback_cycle.py)
 
 可用 Python 标准库复核[七组逐题分数](evaluation/memorybench_cold_20261215/paired_scores.csv)和归因表格。匿名记录保留类别、版本对应关系和校验结果。未公开的原始对话和自由文本解释限制了独立语义复核。
 
@@ -109,16 +123,16 @@ python code/mmanager/run_mmanager.py stream "${models[@]}" \
 
 ## 运行当前反馈策略
 
-沿用上面的模型设置。每种协议使用独立的空工作目录。去掉 `--joint-feedback` 可复核先确定目标视图、再协调编辑的版本。两类管理策略都可独立选择 `fixed` 或 `dynamic`。
+沿用上面的模型设置。默认反馈版本是 v7。下方显式运行 v9.7，自动使用 project 渲染。每种协议使用独立的空工作目录。两类管理策略可以分别选 `fixed` 或 `dynamic`。`--joint-feedback` 仅兼容历史命令。
 
 ```bash
 python code/mmanager/run_mmanager.py stream "${models[@]}" \
-  --base-harness scoped_induction_feedback --joint-feedback \
+  --base-harness scoped_induction_feedback --feedback-version v9.7 --max-answers 1 \
   --memory-policy dynamic --context-policy dynamic \
-  --work-dir runs/feedback-joint --input examples/feedback.jsonl
+  --work-dir runs/feedback-v97 --input examples/feedback.jsonl
 ```
 
-示例中的历史回答来自输入文件。实际在线选材的归因验证需要同时保留当时的决策轨迹和真实交付结果。
+示例声明原请求、旧答和用户更正的对应关系。单条更正不会触发需要六个可索引事件的批量归纳。实际在线归因还需要保留当时的决策轨迹和真实交付结果。
 
 ## 运行 12 月 14 日基础框架
 

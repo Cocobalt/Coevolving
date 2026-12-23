@@ -53,7 +53,7 @@ class Endpoints:
         if not manager:
             tokenize_url = url.rstrip("/").removesuffix("/v1")
             tokenizer_available = True
-            def fits_context(messages, limit):
+            def tokenize(messages):
                 nonlocal tokenizer_available
                 if not tokenizer_available:
                     return None
@@ -67,7 +67,18 @@ class Endpoints:
                         tokenizer_available = False
                         return None
                     raise
-                return int(result["count"]) + limit <= int(result["max_model_len"])
+                return result
+
+            def fits_context(messages, limit):
+                result = tokenize(messages)
+                if result is not None:
+                    return int(result["count"]) + limit <= int(result["max_model_len"])
+
+            def prompt_tokens(messages):
+                result = tokenize(messages)
+                return int(result["count"]) if result is not None else None
+
+            call.prompt_tokens = prompt_tokens
             call.fits_context = fits_context
         return call
 

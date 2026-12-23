@@ -49,8 +49,21 @@ class ServiceParser(argparse.ArgumentParser):
         options = super().parse_args(args, namespace)
         if options.command == "export":
             return options
+        if options.feedback_batch < 2:
+            self.error("--feedback-batch must be at least 2")
         if options.joint_feedback and options.base_harness != FEEDBACK:
             self.error("--joint-feedback requires --base-harness " + FEEDBACK)
+        if options.actor_rendering == "method-checks" and options.base_harness != FEEDBACK:
+            self.error("--actor-rendering method-checks requires --base-harness " + FEEDBACK)
+        options.feedback_review = {"v8.1":"usage", "v8.2":"revision", "v8.3":"operation",
+                                   "v8.5":"joint", "v9":"scope", "v9.1":"grounded",
+                                   "v9.2":"demand", "v9.3":"focus", "v9.4":"edit",
+                                   "v9.5":"trigger", "v9.5.1":"amend",
+                                   "v9.6":"task_goal", "v9.7":"task_evidence"}.get(options.feedback_version)
+        if options.feedback_version == "v8" or options.feedback_review:
+            if options.base_harness != FEEDBACK or options.actor_rendering != "evidence":
+                self.error("v8 variants supply their own rendering and require --base-harness " + FEEDBACK)
+            options.actor_rendering = "project"
         if options.trusted_user_scope and (not options.base_harness or options.command != "stream"):
             self.error("--trusted-user-scope is for isolated single-user base-harness streams")
         if options.base_harness:
@@ -62,7 +75,7 @@ class ServiceParser(argparse.ArgumentParser):
         if options.policy_evolution:
             if options.policy_version != CURRENT_POLICY:
                 self.error("--policy-evolution requires the current MManager policy")
-            if options.actor_rendering != "evidence":
+            if options.actor_rendering not in ("evidence", "method-checks", "project"):
                 self.error("--policy-evolution requires --actor-rendering evidence")
             if options.feedback_gate or options.max_answers not in (None, 1) or options.refine_retrieval == "optional":
                 self.error("--policy-evolution uses --no-feedback-gate --max-answers 1 --refine-retrieval memory-first")
@@ -96,13 +109,28 @@ def parser(default_policy="legacy-v1"):
                         help="Optionally search existing memory before a Refine with no visible active version")
     common.add_argument("--max-answers", type=positive_count,
                         help="Maximum answers per live request; 1 still receives feedback and runs terminal Refine")
-    common.add_argument("--actor-rendering", choices=("evidence", "legacy"), default="evidence",
-                        help="Current MManager actor message layout, including replay of frozen material")
+    common.add_argument("--actor-rendering", choices=("evidence", "legacy", "method-checks"), default="evidence",
+                        help="Actor layout. With the feedback harness, method-checks presents methods as optional checks.")
     common.add_argument("--policy-evolution", action="store_true",
                         help="Use one formal answer, memory-first Update and feedback-driven management policies")
     common.add_argument("--base-harness", choices=MODES, help="Feedback cases with or without persistent edits")
+    common.add_argument("--feedback-version", choices=("v7", "v8", "v8.1", "v8.2", "v8.3", "v8.5", "v9", "v9.1", "v9.2", "v9.3", "v9.4", "v9.5", "v9.5.1", "v9.6", "v9.7"), default="v7",
+                        help="v8 projects shared operations. v8.1 reviews value with history. "
+                             "v8.2 revises an independent decision. v8.3 retrieves cases by operation. "
+                             "v8.5 revisits supporting evidence and checks applicability after compression. "
+                             "v9 reviews each check separately. v9.1 verifies one proposed operation against "
+                             "feedback and binds its application to retained evidence after selecting passages. "
+                             "v9.2 isolates the feedback signal and identifies an unmet need before method selection. "
+                             "v9.3 preserves the current request and selects a conditional method alongside evidence. "
+                             "v9.4 lets management policies revise a decision without supplying task text. "
+                             "v9.5 checks their scope against the current source before showing choices. "
+                             "v9.5.1 allows restoring grounded text and reconsidering read material. "
+                             "v9.6 selects methods against an independent task reading. "
+                             "v9.7 uses feedback-derived requirements during selection and revisits actual uses.")
+    common.add_argument("--feedback-batch", type=positive_count, default=Limits().feedback_batch,
+                        help="Accumulate this many eligible feedback events before inducing shared methods")
     common.add_argument("--joint-feedback", action="store_true",
-                        help="Allow task and policy revisions after comparing the feedback with prior cases")
+                        help="Compatibility option. The feedback harness now always compares task and policy edits together.")
     common.add_argument("--trusted-user-scope", action="store_true",
                         help="Only use when all requests in this isolated stream belong to the same verified user")
     common.add_argument("--memory-policy", choices=("fixed", "dynamic"),
@@ -184,7 +212,7 @@ def run_benchmark(args, dataset, train, test, open_harness, simulator):
             if args.base_harness:
                 revision = SCOPED_PROTOCOL if args.base_harness in SCOPED_MODES else BASE_PROTOCOL
                 if args.base_harness == FEEDBACK:
-                    revision = feedback_protocol(args.joint_feedback)
+                    revision = feedback_protocol(args.joint_feedback, args.actor_rendering, review=args.feedback_review)
                 read_protocol.update(revision=revision, base_harness=args.base_harness)
                 readout_dir = run_dir / "readout" / revision / args.base_harness
                 if args.base_harness == FEEDBACK:
@@ -357,7 +385,7 @@ def main(default_policy="legacy-v1"):
     actor_path = (args.actor_tokenizer or ROOT.parent / "models" / args.actor_model).resolve()
     manager_counter = TokenCounter(manager_path)
     actor_counter = TokenCounter(actor_path)
-    limits = Limits(answers=args.max_answers)
+    limits = Limits(answers=args.max_answers, feedback_batch=args.feedback_batch)
     clients = Endpoints(args.work_dir / "calls.jsonl")
     harness_tag = {"legacy-v1": "continual-tf-20261207", "grounded-v2": "continual-tf-grounded-v2",
                    CURRENT_POLICY: "continual-1208"}[args.policy_version]
@@ -375,9 +403,7 @@ def main(default_policy="legacy-v1"):
             strategy.update(base_harness=args.base_harness, trusted_user_scope=args.trusted_user_scope)
         revision = SCOPED_PROTOCOL if args.base_harness in SCOPED_MODES else BASE_PROTOCOL
         if args.base_harness == FEEDBACK:
-            revision = feedback_protocol(args.joint_feedback)
-            if args.joint_feedback:
-                strategy["joint_feedback"] = True
+            revision = feedback_protocol(args.joint_feedback, args.actor_rendering, review=args.feedback_review)
         config.update(strategy, evolution_protocol=revision if args.base_harness else EVOLUTION_PROTOCOL)
 
     @contextmanager
@@ -389,6 +415,7 @@ def main(default_policy="legacy-v1"):
                                   clients.chat(args.actor_url, args.actor_model), actor_counter,
                                   limits=limits, policy_version=args.policy_version,
                                   collect_decisions=args.collect_decisions, actor_rendering=args.actor_rendering,
+                                  feedback_review=args.feedback_review,
                                   **strategy)
             if args.policy_version == CURRENT_POLICY:
                 harness.manager.prepare_retrieval = args.prepare_retrieval

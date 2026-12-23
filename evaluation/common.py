@@ -77,9 +77,12 @@ class Harness:
                         SCOPED_PROTOCOL if args.read_policy in SCOPED_MODES else BASE_PROTOCOL)
             if args.read_policy == FEEDBACK:
                 joint = getattr(args, "joint_feedback", False)
-                protocol = feedback_protocol(joint)
-                if joint:
-                    self.policy_options["joint_feedback"] = True
+                version = getattr(args, "feedback_version", "v7")
+                review = {"v7": None, "v9.2": "demand", "v9.7": "task_evidence"}[version]
+                rendering = "project" if review else "evidence"
+                protocol = feedback_protocol(joint, rendering, review=review)
+                if review:
+                    self.policy_options.update(actor_rendering=rendering, feedback_review=review)
                 self.policy_options.update(memory_policy=getattr(args,"memory_policy","dynamic"),
                                            context_policy=getattr(args,"context_policy","dynamic"))
         self.limits = Limits(answers=1) if self.policy_options else Limits()

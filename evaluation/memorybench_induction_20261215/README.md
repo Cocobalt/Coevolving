@@ -5,8 +5,9 @@
 | 目标 | 代码与选项 | 证据 |
 |---|---|---|
 | 重建 12 月 16 日的在线对照 | [`728a18c`](https://github.com/Cocobalt/Coevolving/tree/728a18cebdb650d319494b1971e01ae57d501ee8) 下的 `--arms Coevolving` 使用 `scoped_induction_coevolving`，两类管理策略冻结 | [冷启动完整报告](../../results/20261216/README.md) |
-| 开发版，先选视图再协调 | 当前版本 `--arms Coevolving` 使用 `scoped_induction_feedback`，协议为 `feedback_semantic_v2` | [读取与写入开发验证](../../results/20261216/README.md) |
-| 开发版，对照反馈后联合决定 | 当前版本增加 `--joint-feedback`，协议为 `feedback_joint_v1` | [固定日志决策](../../results/20261218/README.md)和[单独归因诊断](../../results/20261219/README.md)。尚无该版本完整在线成绩 |
+| 历史开发版 | 先选视图的 `feedback_semantic_v2` 和早期联合决策 `feedback_joint_v1` 需要对应历史代码 | [读取与写入开发验证](../../results/20261216/README.md)及[历史对照](../../results/20261218/README.md) |
+| 默认协议 | `--arms Coevolving` 选择 `scoped_induction_feedback`，默认 `--feedback-version v7`。兼容参数 `--joint-feedback` 不切换协议 | 局部修订可即时提交，每 6 条可索引反馈触发分组归纳 |
+| 12 月 23 日协议 | `--feedback-version v9.2` 选择 `demand`，`v9.7` 选择 `task_evidence`。两者自动采用 `project` | [三轮在线与开发回放](../../results/20261223/README.md)。这里提供同协议入口。实际三轮运行使用单独的服务调度器，每域取前 600 个位置。下方默认清单涵盖五轮，无法直接复现那次作业 |
 
 ## 准备服务清单
 
@@ -25,6 +26,8 @@ python -m evaluation.memorybench_induction_20261215.manifest \
 
 ## 运行一条服务流
 
+各协议使用独立工作目录与 Manager 缓存。Qwen3.5-4B Manager 的 vLLM 0.17.1 部署可追加 `--structured-outputs-config '{"backend":"xgrammar","disable_any_whitespace":true}'`，限制 JSON 字段之间的空白。下方显式选择 v9.7 开发版。其他对照组请去掉 `--feedback-version`。
+
 按仓库示例设置 `models` 参数数组以及单独的 `SIMULATOR_URL`。模型服务和模板发生变化时使用新的版本标识和输出目录。示例只运行一个主题的一组。
 
 ```bash
@@ -35,7 +38,7 @@ python -m evaluation.memorybench_induction_20261215.run "${models[@]}" \
   --template-revision native-qwen35-1211 --model-revision 1211 \
   --simulator-url "$SIMULATOR_URL" --simulator Qwen3-32B \
   --cache-dir "$out/cache/$domain" --work-dir "$out/streams/$domain/$arm" \
-  --arms "$arm"
+  --arms "$arm" --feedback-version v9.7
 ```
 
 主题为 `Legal`、`Academic&Knowledge`、`Open-Domain`。七组分别是 `Vanilla`、`A`、`C`、`RAG`、`AutoSkill`、`Coevolving`、`MemRSI`。每个主题与组使用各自的工作目录。AutoSkill 依赖上游 SDK，免训练 MemRSI 依赖作者代码，将 `MEMRSI_ROOT` 指向其本地检出目录。示例中的每个服务事件会调用本组自己的 Actor 和反馈机制。冻结测试复用相同输入与配置的回答，不向服务库写入测试反馈。

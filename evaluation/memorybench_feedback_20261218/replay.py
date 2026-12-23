@@ -2,7 +2,7 @@
 import json
 from jsonschema import Draft202012Validator
 
-from continual_harness.feedback_update import (
+from .legacy import (
     EDIT, EVIDENCE_EDIT, EXTRACT, VIEWS, evidence_schema, link_evidence,
 )
 from continual_harness.policy import _object, _refs

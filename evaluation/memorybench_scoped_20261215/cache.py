@@ -65,6 +65,7 @@ def frozen(h, key, messages, limit, directory, profile, manager=None):
             save(path, asdict(reply))
             return reply
     draw.fits_context = getattr(original, "fits_context", None)
+    draw.prompt_tokens = getattr(original, "prompt_tokens", None)
     h.actor = draw
     if manager is not None:
         h.manager.chat = plan

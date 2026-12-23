@@ -71,6 +71,61 @@ class PolicyStoreTests(unittest.TestCase):
         self.assertFalse(history[0]["adopted"])
         self.assertEqual(history[1]["outcomes"][0]["feedback_ref"], yes)
 
+    def test_versioned_exclusions_are_not_positive_retrieval_evidence(self):
+        s = self.store
+        def feedback(req, text):
+            return s.event(req, "user", "feedback", compact(dict(text=text)))
+        a = feedback("a", "Mention units in reports.")
+        b = feedback("b", "Leave numeric fields bare.")
+        c = feedback("c", "Skip units already present in the header.")
+        opts = dict(scoped="compact", expand_sources=True, preserve_unchanged_sources=True)
+        body = dict(binding=dict(scope="logical", keys={}), condition="Reports",
+                    content="Include units.", sources=[a])
+        rule = dict(body, avoid="Numeric fields", avoid_sources=[b])
+        first, = s.patch([rule], [], s.resolve, 32768, **opts)
+        self.assertEqual(s.tasks_for_feedback(a), [first])
+        self.assertEqual(s.tasks_for_feedback(b), [])
+        self.assertEqual(s.resolve(first)["avoid_sources"], [b])
+        self.assertEqual(s.db.execute("SELECT text FROM docs WHERE ref=?", (first,)).fetchone()[0],
+                         "Reports\nInclude units.")
+        writer = s.event("later", "manager", "refine", compact(dict(
+            role="refine", status="accepted", base_harness="scoped_induction_feedback",
+            edits=[dict(ref=first, op="add")])))
+        self.assertEqual(s.db.execute("SELECT decision FROM feedback_writers WHERE ref=?", (first,)).fetchone()[0],
+                         int(writer[1:]))
+        update = dict(body, ref=first, avoid="Header already includes units", avoid_sources=[c])
+        with self.assertRaises(InvalidAction):
+            s.patch([update], [], s.resolve, s.memory_usage(), **opts)
+        self.assertTrue(s.resolve(first)["active"])
+        second, = s.patch([update], [], s.resolve, 32768, **opts)
+        self.assertEqual(s.resolve(second)["avoid_sources"], [c])
+        self.assertEqual(s.resolve(first)["avoid"], "Numeric fields")
+        restored = s.fork()
+        self.addCleanup(restored.db.close)
+        self.assertEqual(restored.invalidate_source(b, "withdrawn"), [])
+        self.assertEqual(restored.invalidate_source(c, "withdrawn"), [second])
+        self.assertFalse(restored.visible_ref(second, public_only=True))
+        self.assertEqual(restored.tasks_for_feedback(a), [])
+        self.assertTrue(s.visible_ref(second, public_only=True))
+
+    def test_exclusions_require_logical_scope_and_survive_source_only_edits(self):
+        s = self.store
+        binding = dict(scope="logical", keys={})
+        body = dict(condition="Reports", content="Mention units.", avoid="Single numeric value",
+                    sources=[self.evidence])
+        with self.assertRaises(InvalidAction):
+            case = dict(scope="case", keys=dict(task_object="A"))
+            s.patch([dict(body, binding=case)], [], s.resolve, 32768, scoped="compact")
+        opts = dict(scoped="compact", preserve_unchanged_sources=True)
+        extra = s.event("other", "user", "feedback", compact(dict(text="Use units.")))
+        rule = dict(body, target="context_policy", binding=binding, sources=[self.evidence, extra])
+        first, = s.patch([rule], [], s.resolve, 32768, **opts)
+        withdrawal = dict(ref=first, binding=binding, sources=[extra],
+                          withdraw=dict(refs=[self.evidence], reason="Unrelated source"))
+        second, = s.patch([withdrawal], [], s.resolve, 32768, **opts)
+        self.assertEqual(s.resolve(second)["avoid"], rule["avoid"])
+        self.assertEqual(s.resolve(second)["sources"], [extra])
+
     def test_legacy_file_and_serialized_snapshot_migrate_as_task(self):
         with TemporaryDirectory() as folder:
             p=Path(folder)/"old.sqlite"
@@ -83,6 +138,8 @@ class PolicyStoreTests(unittest.TestCase):
                 self.assertEqual(old.resolve("m1@1").get("target","task"),"task")
                 old.db.execute("DROP INDEX active_target")
                 old.db.execute("ALTER TABLE memories DROP COLUMN target")
+                old.db.execute("ALTER TABLE memories DROP COLUMN avoid")
+                old.db.execute("ALTER TABLE memories DROP COLUMN avoid_sources")
                 old.db.execute("DROP TABLE delivery_inputs")
                 image=old.snapshot()
             finally:
@@ -91,6 +148,7 @@ class PolicyStoreTests(unittest.TestCase):
             try:
                 self.assertEqual(restored.db.execute("SELECT target FROM memories").fetchone()[0],"task")
                 self.assertEqual(restored.resolve("m1@1")["content"],"b")
+                self.assertNotIn("avoid", restored.resolve("m1@1"))
             finally:
                 restored.db.close()
 

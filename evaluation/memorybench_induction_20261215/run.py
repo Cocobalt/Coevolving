@@ -43,8 +43,12 @@ def counts(h, rows):
             total["method_deliveries"] += bool(trace.get("applied_methods"))
             if trace.get("base_harness")==FEEDBACK:
                 total["selection_failures"] += bool(trace.get("selection_error"))
+                total["rejected_edits"] += len(trace.get("rejected_edits", []))
+                total["no_supported_change"] += trace.get("keep_reason") == "no_supported_change"
                 for edit in trace.get("edits",[]):
                     total[edit["target"]+"_"+edit["op"]] += 1
+                    if "purpose" in edit:
+                        total[edit["purpose"]+"_"+edit["op"]] += 1
                 for key in ("policy_loaded","policy_adopted"):
                     for ref in trace.get(key,[]):
                         total[h.store.resolve(ref)["target"]+"_"+key.split("_")[-1]] += 1
@@ -257,8 +261,10 @@ def main(*,on_checkpoint=None):
     p.add_argument("--benchmark-root",type=Path,required=True)
     p.add_argument("--plan",type=Path,required=True)
     p.add_argument("--arms",nargs="+",choices=MODES,default=["A","B","C"])
+    p.add_argument("--feedback-version",choices=("v7","v9.2","v9.7"),default="v7",
+                   help="Select a Coevolving protocol. Use a fresh stream per version.")
     p.add_argument("--joint-feedback",action="store_true",
-                   help="Allow joint task and policy edits after comparison in the Coevolving arm")
+                   help="Compatibility option. Coevolving now compares task and policy edits together by default.")
     for option in ("memory-policy","context-policy"):
         p.add_argument("--"+option,choices=("fixed","dynamic"),default="dynamic",
                        help="Freeze or update the corresponding management rules in Coevolving")
@@ -274,6 +280,8 @@ def main(*,on_checkpoint=None):
     args=p.parse_args()
     if args.joint_feedback and args.arms != ["Coevolving"]:
         p.error("--joint-feedback requires --arms Coevolving")
+    if args.feedback_version != "v7" and args.arms != ["Coevolving"]:
+        p.error("--feedback-version requires --arms Coevolving")
     if args.resume_arm and (args.resume_arm not in args.arms or load(args.work_dir/"arms.json")!=args.arms):
         p.error("The resumed arm must belong to the recorded run")
     if args.setup_only and any(a not in EXTERNAL for a in args.arms):

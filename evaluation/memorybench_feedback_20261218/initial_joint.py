@@ -1,5 +1,5 @@
 """Original unrestricted comparison for the December 18 API diagnostic only."""
-from continual_harness.feedback_update import _schema as legacy_schema
+from .legacy import _schema as legacy_schema
 
 JOINT_EDIT = """Compare the current feedback passage (focus), request and actual answer with the
 earlier cases and active records. The destination is a first impression, including when it is

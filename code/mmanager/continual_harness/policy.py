@@ -16,6 +16,7 @@ class Limits:
     memory: int = 32768
     answers: int = 3
     retries: int = 1  # recoverable commit rejections absorbed before the joint NOOP
+    feedback_batch: int = 6  # eligible feedback events per protected stream, not answer retries
 
 
 TOOLS = """

@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 from continual_harness import Limits, Store
 from continual_harness.base_harness import FEEDBACK, Stage
-from continual_harness.feedback_update import (
+from .legacy import (
     EXTRACT, EVIDENCE_EDIT, VIEWS, _commit, _support, evidence_schema, link_evidence,
 )
 from continual_harness.storage import InvalidAction, compact

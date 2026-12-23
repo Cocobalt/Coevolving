@@ -4,6 +4,7 @@ import json
 from jsonschema import Draft202012Validator
 
 from .coevolution import PolicyCycle
+from .feedback_policy_edit import EDIT_MODES
 from .storage import InvalidAction, compact
 
 PROTOCOL = "feedback_case_base_v1"
@@ -11,12 +12,32 @@ SCOPED_PROTOCOL = "scoped_rules_v1"
 INDUCTION_PROTOCOL = "feedback_induction_v2"
 COEVOLVING = "scoped_induction_coevolving"
 FEEDBACK = "scoped_induction_feedback"
-FEEDBACK_PROTOCOL = "feedback_semantic_v2"
-JOINT_FEEDBACK_PROTOCOL = "feedback_joint_v1"
+FEEDBACK_PROTOCOL = "feedback_topics_v7"
 
 
-def feedback_protocol(joint):
-    return JOINT_FEEDBACK_PROTOCOL if joint else FEEDBACK_PROTOCOL
+def feedback_protocol(joint, rendering="evidence", context_value=False, feedback_revision=False, *, review=None):
+    # Existing callers may pass --joint-feedback. All new runs compare the views together.
+    if review in EDIT_MODES:
+        return EDIT_MODES[review]
+    if review == "focus":
+        return "feedback_focus_v9_3"
+    if review == "demand":
+        return "feedback_demand_v9_2"
+    if review == "grounded":
+        return "feedback_grounded_v9_1"
+    if review == "scope":
+        return "feedback_scope_v9"
+    if review == "joint":
+        return "feedback_joint_v8_5"
+    if review == "operation":
+        return "feedback_operation_v8_3"
+    if review == "revision" or feedback_revision:
+        return "feedback_revision_v8_2"
+    if review == "usage" or context_value:
+        return "feedback_utility_v8_1"
+    if rendering == "project":
+        return "feedback_project_v8"
+    return FEEDBACK_PROTOCOL + "_checks" if rendering == "method-checks" else FEEDBACK_PROTOCOL
 
 
 INDUCTION_MODES = ("scoped_induction_cases", "scoped_induction_frozen", "scoped_induction", COEVOLVING, FEEDBACK)
@@ -35,7 +56,9 @@ class Stage:
         self.induction = manager.base_harness in INDUCTION_MODES
         self.trace["evolution_protocol"] = INDUCTION_PROTOCOL if self.induction else SCOPED_PROTOCOL if self.scoped else PROTOCOL
         if manager.base_harness == FEEDBACK:
-            self.trace["evolution_protocol"] = feedback_protocol(manager.joint_feedback)
+            self.trace["evolution_protocol"] = feedback_protocol(
+                manager.joint_feedback, getattr(manager, "actor_rendering", "evidence"),
+                review=getattr(manager, "feedback_review", None))
         self.pages = []
 
     @property
@@ -69,12 +92,14 @@ class Stage:
         self.pages = self.cycle.observations(reserve_tools=reserve)
         self.trace["policy_pages"] = self.pages
 
-    def call(self, name, system, payload, schema, *, max_tokens=None):
+    def call(self, name, system, payload, schema, *, max_tokens=None, independent_items=None):
         limit = self.output_left if max_tokens is None else min(max_tokens, self.output_left)
         if limit <= 0:
             raise InvalidAction("Stage generation budget exhausted")
         budget = dict(tools=self.tools_left, read=self.read_left, output=self.output_left, this_call=limit)
         user = payload if isinstance(payload, str) else compact({**payload, "budget":budget})
+        if self.manager.base_harness == FEEDBACK:
+            system += "\n只输出单行 JSON，遵循指定字段格式，不额外缩进或换行。"
         messages = [{"role":"system", "content":system}, {"role":"user", "content":user}]
         reply = self.manager.chat(messages, limit, response_schema=schema)
         raw = reply.text or ""
@@ -92,7 +117,28 @@ class Stage:
             obj = json.loads(raw)
         except ValueError as exc:
             raise InvalidAction(f"Malformed {name} output") from exc
-        if not Draft202012Validator(schema).is_valid(obj):
+        validator = Draft202012Validator(schema)
+        if independent_items and not validator.is_valid(obj) and isinstance(obj, dict):
+            # A missed review withholds only that proposal. Never synthesize a missing edit.
+            proposed = obj.get(independent_items)
+            spec = schema["properties"][independent_items]["properties"]
+            if isinstance(proposed, dict):
+                if independent_items == "reviews" and set(obj) == {"reviews"}:
+                    # Return only complete, schema-valid verdicts. Missing votes never count.
+                    valid = {key:value for key,value in proposed.items() if key in spec
+                             and Draft202012Validator(spec[key]).is_valid(value)}
+                    self.trace["rejected_reviews"] = sorted((spec.keys() | proposed.keys()) - valid.keys())
+                    return {"reviews":valid}
+                for key, edit in list(proposed.items()):
+                    if key in spec and Draft202012Validator(spec[key]).is_valid(edit):
+                        continue
+                    self.trace.setdefault("rejected_" + independent_items, []).append(
+                        dict(slot=key, reason="Invalid fields or unauthorized evidence"))
+                    if key in spec:
+                        proposed[key] = {"op": "keep"}
+                    else:
+                        del proposed[key]
+        if not validator.is_valid(obj):
             raise InvalidAction(f"Invalid {name} fields or references")
         return obj
 
@@ -115,7 +161,7 @@ def decide(manager, role, observed, previous_view, previous_text):
             trace.update(status="accepted", outcome="implicit_outcome_only")
         elif manager.base_harness == FEEDBACK:
             from .feedback_update import update
-            update(stage, observed, joint=manager.joint_feedback)
+            update(stage, observed)
         else:
             if stage.induction:
                 from .induction import update
